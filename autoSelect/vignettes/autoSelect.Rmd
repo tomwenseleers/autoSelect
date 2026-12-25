@@ -118,26 +118,43 @@ To align with the broader five-package `auto`-suite (`autoGMF`, `autoGTF`, `auto
 
 ```{r harmonised-select-demo}
 set.seed(2026)
-n <- 180; p <- 20
+n <- 200; p <- 20
 X_e <- matrix(rnorm(n * p), n, p); colnames(X_e) <- paste0("x", seq_len(p))
+
+# (A) Zero-Inflated Poisson & Zero-Inflated NB2 selection under 35% dropout
+eta_cnt <- 1.2 + 0.85 * X_e[, 2] - 0.75 * X_e[, 7]
+y_zip <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rpois(n, exp(eta_cnt)))
+fit_zip <- gselect(X_e, y_zip, family = select_zip(), ic = "support", ncores = 2L)
+y_zinb <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rnbinom(n, mu = exp(eta_cnt), size = 3))
+fit_zinb <- gselect(X_e, y_zinb, family = select_zinb(), ic = "support", ncores = 2L)
+list(zip = fit_zip$selected, zinb = fit_zinb$selected, zinb_pi0 = round(fit_zinb$pi0, 2))
+
+# (B) Overdispersed Dirichlet-Multinomial compositional driver selection (zero pseudocounts)
+B_dm <- matrix(0, p, 5)
+B_dm[1, ] <- c(0.85, -0.75, 0.5, -0.4, -0.2); B_dm[5, ] <- c(-0.7, 0.8, -0.4, 0.5, -0.2)
+A_dm <- exp(1.1 + X_e %*% B_dm)
+Y_dm <- t(apply(A_dm, 1L, function(a) { g <- rgamma(5, a, 1); rmultinom(1, 450, g / sum(g)) }))
+fit_dm <- gselect(X_e, Y_dm, family = select_dm(), ic = "support", ncores = 2L)
+fit_dm$selected
+
+# (C) Outlier-robust Student-t & left-censored Tobit (LOD = 0) selection
 eta_e <- 1.0 + 1.5 * X_e[, 2] - 1.4 * X_e[, 7]
-
-# (A) Outlier-robust Student-t selection under 8% gross spikes
 y_out <- eta_e + rnorm(n, sd = 0.6)
-oi <- sample.int(n, 14); y_out[oi] <- y_out[oi] + sample(c(-1, 1), 14, TRUE) * 24
+oi <- sample.int(n, 15); y_out[oi] <- y_out[oi] + sample(c(-1, 1), 15, TRUE) * 24
 fit_st <- gselect(X_e, y_out, family = select_student_t(df = 4), ic = "support", ncores = 2L)
-fit_st$selected
-
-# (B) Left-censored Tobit LOD = 0 selection
-y_tob <- pmax(0, eta_e + rnorm(n, sd = 0.6))
+y_tob <- pmax(eta_e + rnorm(n, sd = 0.6), 0)
 fit_tob <- gselect(X_e, y_tob, family = select_tobit(lod = 0), ic = "support", ncores = 2L)
-fit_tob$selected
+list(student_t = fit_st$selected, tobit = fit_tob$selected,
+     tobit_eta_r = round(cor(as.numeric(fit_tob$eta), eta_e), 3))
 
-# (C) Native multichannel NA support (15% missing cells without dropping rows)
+# (D) Native NA responses: univariate (with full-n predictions) & multichannel (15% NA cells)
+y_na <- eta_e + rnorm(n, sd = 0.6); y_na[sample.int(n, 25)] <- NA_real_
+fit_una <- gselect(X_e, y_na, family = gaussian(), ic = "support", ncores = 2L)
 B_mc <- matrix(0, p, 4)
 B_mc[c(3, 9), ] <- matrix(c(1.3, -1.2, 1.1, -1.4, -1.2, 1.3, 1.2, -1.1), 2, 4)
 Y_mc <- 1.0 + X_e %*% B_mc + matrix(rnorm(n * 4, sd = 0.6), n, 4)
 Y_mc[sample.int(length(Y_mc), round(0.15 * length(Y_mc)))] <- NA_real_
 fit_mc <- gselect(X_e, Y_mc, family = gaussian(), grouped = TRUE, ic = "support", ncores = 2L)
-fit_mc$selected
+list(univariate_na = fit_una$selected, n_pred = nrow(fit_una$fitted.values),
+     multichannel_na = fit_mc$selected)
 ```

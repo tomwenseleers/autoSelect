@@ -49,3 +49,32 @@ Harmonises \pkg{autoSelect} with the broader \pkg{auto}-suite by adding:
     regression via exact inverse-Mills-ratio EM.
 }
 }
+\examples{
+set.seed(1)
+n <- 160; p <- 15
+X <- matrix(rnorm(n * p), n, p); colnames(X) <- paste0("x", seq_len(p))
+eta <- 1.2 + 0.85 * X[, 2] - 0.75 * X[, 6]
+
+# 1. Zero-Inflated Poisson & Zero-Inflated NB2 selection (35\% dropout)
+y_zip <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rpois(n, exp(eta)))
+gselect(X, y_zip, family = select_zip(), ic = "support", ncores = 1)$selected
+
+y_zinb <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rnbinom(n, mu = exp(eta), size = 3))
+fit_z <- gselect(X, y_zinb, family = select_zinb(), ic = "support", ncores = 1)
+list(selected = fit_z$selected, pi0 = round(fit_z$pi0, 2))
+
+# 2. Overdispersed Dirichlet-Multinomial compositional driver selection
+B <- matrix(0, p, 5)
+B[1, ] <- c(0.8, -0.7, 0.5, -0.4, -0.2); B[4, ] <- c(-0.6, 0.7, -0.4, 0.5, -0.2)
+A <- exp(1.1 + X \%*\% B)
+Y_dm <- t(apply(A, 1, function(a) { g <- rgamma(5, a, 1); rmultinom(1, 400, g / sum(g)) }))
+gselect(X, Y_dm, family = select_dm(), ic = "support", ncores = 1)$selected
+
+# 3. Outlier-robust Student-t & Left-censored Tobit (LOD = 0)
+y_out <- 1.0 + 1.5 * X[, 3] - 1.3 * X[, 8] + rnorm(n, sd = 0.5)
+oi <- sample.int(n, 12); y_out[oi] <- y_out[oi] + sample(c(-1, 1), 12, TRUE) * 24
+gselect(X, y_out, family = select_student_t(df = 4), ic = "support", ncores = 1)$selected
+
+y_tob <- pmax(1.0 + 1.5 * X[, 3] - 1.3 * X[, 8] + rnorm(n, sd = 0.5), 0)
+gselect(X, y_tob, family = select_tobit(lod = 0), ic = "support", ncores = 1)$selected
+}
