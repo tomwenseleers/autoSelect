@@ -1,6 +1,9 @@
 # autoSelect 0.1.0
 
 * Initial release of **autoSelect**, a lean, OpenMP-parallelised R/C++17 framework unifying best subset selection (BSS) and best subset of groups selection (BSGS) across univariate and multichannel GLMs, GLS / Phylogenetic GLS, clustered & phylogenetic GEEs, and sparse nonnegative multichannel deconvolution.
+* Harmonised extended noise families & native missing-response (`NA`) support:
+  * Added Zero-Inflated Poisson (`select_zip()`), Zero-Inflated Negative Binomial (`select_zinb()`), overdispersed Dirichlet–Multinomial (`select_dm()`, zero pseudocounts via CRT-Poisson MM), outlier-robust Student-$t$ (`select_student_t()`), and left-censored Tobit (`select_tobit()`).
+  * Native `NA` handling in both univariate responses (masking missing rows while returning full-$n$ predictions) and multichannel matrices (entrywise zero-weight masking preserving every partially observed row).
 * Unified Fisher-information and Kraft-coded penalty engine (`select_penalty()`) targeting minimax predictive risk (`ic = "prediction"`), FWER-calibrated support recovery (`ic = "support"` with exact Studentized $F$, nonnegative $\bar\chi^2$ cone, and GEE sandwich calibration), and hierarchical ABDJ/SLOPE FDR control (`ic = "fdr"`), plus `"gic"`, `"bic"`, `"ebic"`, `"aic"`, and `"custom"`.
 * Support for Gaussian, Poisson, binomial, NB2 (`select_nb()`, fixed or automatic $\theta$), Gamma, inverse Gaussian, quasi-Poisson/binomial, class-symmetric CLR multinomial (`select_multinom()`, with optional Jeffreys/Gelman separation-guard ridge), and $O(n)$ Breslow Cox proportional hazards (`select_cox()`).
 * Two tightly scoped C++17/OpenMP kernels:

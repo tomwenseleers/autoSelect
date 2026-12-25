@@ -4,7 +4,7 @@
 
 `autoSelect` (`gselect()` / `auto_select()`) is a lean, OpenMP-parallelised R/C++17 package that unifies **best subset selection (BSS)** and **best subset of groups selection (BSGS)** across univariate and multichannel exponential dispersion families, class-symmetric multinomial logistic regression, Cox proportional hazards survival models, generalised least squares (including **Phylogenetic GLS** with REML Pagel's $\lambda$), clustered and **Phylogenetic GEEs**, and large-scale sparse nonnegative multichannel deconvolution—all under **one** Fisher-information and Kraft-coded penalised-deviance objective without requiring cross-validation grids.
 
-Part of the unified **`auto`-suite** alongside [`autoGMF`](https://tomwenseleers.github.io/autoGMF/), [`autoGTF`](https://tomwenseleers.github.io/autoGTF/), and [`autoGRRR`](https://tomwenseleers.github.io/autoGRRR/).
+Part of the unified five-package **`auto`-suite** alongside [`autoGMF`](https://tomwenseleers.github.io/autoGMF/), [`autoGTF`](https://tomwenseleers.github.io/autoGTF/), [`autoGRRR`](https://tomwenseleers.github.io/autoGRRR/), and [`autoCluster`](https://tomwenseleers.github.io/autoCluster/).
 
 ---
 
@@ -23,6 +23,7 @@ All models minimise a single scaled penalised-deviance objective targeting eithe
 | **Overdispersed Community Ecology (NB2 + spatial)** | `gselect(X, Y_sp, select_nb(), always = spatial, grouped = TRUE)` |
 | **Phylogenetic GLS (REML Pagel's $\lambda$ / Brownian / OU)** | `gselect(X, y, phylo = tree, phylo_model = "lambda", exact = TRUE)` |
 | **Clustered & Phylogenetic GEE + Sandwich** | `gselect(X, y, binomial(), cluster = id, corstr = "exchangeable")` |
+| **Zero-Inflated, DM CoDA, Robust, Tobit & Native `NA`s** | `select_zip()`, `select_zinb()`, `select_dm()`, `select_student_t()`, `select_tobit()`, native `NA` in $y$/$Y$ |
 | **Exact Finite-Sample Universal / Selective / Thinning Inference** | `validate_groups()`, `selective_inference()`, `select_fission()`, `confirm_thinning()` |
 
 ---
@@ -66,6 +67,10 @@ Requires a C++17 compiler (OpenMP enabled automatically when available).
 Across 200 independent Monte Carlo replicates (nominal $\alpha = 0.05$), Studentized $F$ hits **5.0% exact FWER**; GEE Satterthwaite sandwich inflation slashes clustered null false positives 6-fold from **48.0% (naive OLS) to 8.0%**; exact conditional quadratic-ray selective $p$-values calibrate cleanly at **6.0%** on AIC-selected noise variables; and split-sample universal e-values (`validate_groups()`) and Gaussian data fission (`select_fission()`) enforce strict finite-sample FWER $\le 5\%$.
 
 ![200-replicate empirical Type I error, GEE sandwich inflation, and post-selection inference calibration](man/figures/fig4_calibration_and_inference.png)
+
+### 5. Cross-Suite Harmonised Families & Native Missing-Response Support
+
+`autoSelect` achieves exact support recovery ($F_1 = \mathbf{1.000}$) in milliseconds across `select_zinb()` (35% dropout, $\widehat\pi_0 = 0.37$, `0.19 s`), `select_dm()` (overdispersed compositional driver selection with zero pseudocounts, `0.66 s`), `select_student_t(4)` (7.5% $\pm 24\sigma$ outliers, `<0.01 s`), `select_tobit(lod = 0)` (left-censored LOD, $\eta\,r = 1.000$), and 15% entrywise multichannel `NA`s without dropping partially observed rows.
 
 ---
 

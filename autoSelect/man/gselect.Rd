@@ -89,7 +89,12 @@ matrix for \code{\link{select_multinom}()}, or \code{survival::Surv(time, status
 \code{binomial()}, \code{Gamma("log")}, \code{inverse.gaussian()},
 \code{quasipoisson()}, \code{quasibinomial()}), or
 \code{\link{select_nb}()}, \code{\link{select_multinom}()},
-\code{\link{select_cox}()}.}
+\code{\link{select_cox}()}, \code{\link{select_zip}()},
+\code{\link{select_zinb}()}, \code{\link{select_dm}()},
+\code{\link{select_student_t}()}, or \code{\link{select_tobit}()}.
+Missing values (\code{NA}) in \code{y} (both univariate and multichannel
+response matrices) are handled natively without dropping partially observed
+multichannel rows.}
 
 \item{group}{Optional length-\code{p} vector (integer, character, or factor)
 assigning predictor columns to selectable groups. Columns sharing a label

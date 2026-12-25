@@ -11,7 +11,7 @@ destination: ../docs
 home:
   title: "autoSelect — Unified best subset and group selection for GLMs, GLS, and GEE"
   description: >-
-    One lean, OpenMP-parallelised R/C++17 framework for best subset and best subset of groups selection across 8 GLM families, CLR multinomial, Cox survival, Phylogenetic GLS, clustered/phylogenetic GEE, 1M-variable dense ISIS, 10k x 10k x 550 nonnegative GC/MS deconvolution, and exact universal/selective inference.
+    One lean, OpenMP-parallelised R/C++17 framework for best subset and best subset of groups selection across 13 GLM & extended families (including ZIP, ZINB, Dirichlet-Multinomial, Student-t, Tobit), CLR multinomial, Cox survival, native NA responses, Phylogenetic GLS, clustered/phylogenetic GEE, 1M-variable dense ISIS, 10k x 10k x 550 nonnegative GC/MS deconvolution, and exact universal/selective inference.
 template:
   bootstrap: 5
   math-rendering: katex
@@ -54,6 +54,7 @@ reference:
   - gselect_formula
   - select_penalty
   - select_nb
+  - select_extended_families
   - select_multinom
   - select_cox
   - phylo_cov
@@ -73,3 +74,4 @@ reference:
   - plot.autoSelect
   - sim_select
   - sim_deconv
+  - autoSelect-package

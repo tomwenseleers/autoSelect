@@ -34,7 +34,12 @@
 #'   \code{binomial()}, \code{Gamma("log")}, \code{inverse.gaussian()},
 #'   \code{quasipoisson()}, \code{quasibinomial()}), or
 #'   \code{\link{select_nb}()}, \code{\link{select_multinom}()},
-#'   \code{\link{select_cox}()}.
+#'   \code{\link{select_cox}()}, \code{\link{select_zip}()},
+#'   \code{\link{select_zinb}()}, \code{\link{select_dm}()},
+#'   \code{\link{select_student_t}()}, or \code{\link{select_tobit}()}.
+#'   Missing values (\code{NA}) in \code{y} (both univariate and multichannel
+#'   response matrices) are handled natively without dropping partially observed
+#'   multichannel rows.
 #' @param group Optional length-\code{p} vector (integer, character, or factor)
 #'   assigning predictor columns to selectable groups. Columns sharing a label
 #'   enter or leave the model jointly. Defaults to one group per column.
@@ -122,6 +127,26 @@ gselect <- function(X, y, family = stats::gaussian(),
   ic <- match.arg(ic)
   phylo_model <- match.arg(phylo_model)
   corstr <- match.arg(corstr)
+
+  # Dispatch harmonised extended families (ZIP, ZINB, DM, Student-t, Tobit)
+  if (!is.function(family) && !is.null(attr(family, "as_ext"))) {
+    return(.gselect_extended(
+      X = X, y = y, family = family,
+      group = group, grouped = grouped, always = always,
+      intercept = intercept, nonnegative = nonnegative,
+      weights = weights, offset = offset, dispersion = dispersion,
+      ic = ic, alpha = alpha, custom_penalty = custom_penalty,
+      cov = cov, prec = prec, phylo = phylo,
+      phylo_model = phylo_model, phylo_param = phylo_param,
+      cluster = cluster, corstr = corstr, rho = rho,
+      cluster_adjust = cluster_adjust,
+      max_groups = max_groups, exact = exact,
+      screen_k = screen_k, max_isis = max_isis, pair_swaps = pair_swaps,
+      ncores = ncores, keep_data = keep_data,
+      max_irls = max_irls, tol = tol
+    ))
+  }
+
   ncores <- .check_ncores(ncores)
   fspec <- .parse_family(family)
 
@@ -206,6 +231,50 @@ gselect <- function(X, y, family = stats::gaussian(),
   if (fspec$id == 1L && fspec$link_id == 0L && is.null(offset)) {
     # Tiny positive floor for identity-link Poisson without explicit offset
     O <- matrix(1e-8, n, m)
+  }
+
+  # Native missing-value (NA) handling in response Y (univariate and multichannel)
+  n_orig <- n
+  has_na <- any(!is.finite(Y))
+  na_rows <- integer(0)
+  missing_fraction <- 0.0
+  X_full_orig <- NULL
+  O_full_orig <- NULL
+  if (has_na) {
+    obs_mat <- is.finite(Y)
+    missing_fraction <- mean(!obs_mat)
+    if (m == 1L || fspec$id %in% c(6L, 7L)) {
+      keep_r <- rowSums(!obs_mat) == 0L
+      if (sum(keep_r) < 3L) stop("Too few complete response observations after excluding NA values.")
+      na_rows <- which(!keep_r)
+      X_full_orig <- X
+      O_full_orig <- O
+      X <- X[keep_r, , drop = FALSE]
+      Y <- Y[keep_r, , drop = FALSE]
+      wt <- wt[keep_r, , drop = FALSE]
+      O <- O[keep_r, , drop = FALSE]
+      if (!is.null(cluster)) cluster <- cluster[keep_r]
+      if (!is.null(cov)) cov <- cov[keep_r, keep_r, drop = FALSE]
+      if (!is.null(prec)) prec <- prec[keep_r, keep_r, drop = FALSE]
+      if (!is.null(phylo)) {
+        if (!requireNamespace("ape", quietly = TRUE)) stop("Package 'ape' required for phylo subsetting.")
+        drop_tips <- phylo$tip.label[na_rows]
+        phylo <- ape::drop.tip(phylo, drop_tips)
+      }
+      n <- nrow(X)
+    } else {
+      # Multichannel entrywise NA masking via zero observation weights (retaining all partial rows!)
+      if (ncol(wt) == 1L) wt <- matrix(rep(wt[, 1L], m), n, m)
+      wt[!obs_mat] <- 0.0
+      for (c in seq_len(m)) {
+        ok_c <- obs_mat[, c]
+        if (!any(ok_c)) stop("Response column ", c, " is completely missing (all NA).")
+        fill_v <- mean(Y[ok_c, c])
+        if (fspec$id %in% c(1L, 3L, 4L, 5L)) fill_v <- max(0.5, fill_v)
+        if (fspec$id == 2L) fill_v <- min(1 - 1e-4, max(1e-4, fill_v))
+        Y[!ok_c, c] <- fill_v
+      }
+    }
   }
 
   # Mandatory columns & predictor group mapping (0 = mandatory, 1..G = selectable)
@@ -341,23 +410,47 @@ gselect <- function(X, y, family = stats::gaussian(),
   } else if (fspec$known_phi) {
     phi <- rep(1.0, m)
   } else if (fspec$id == 0L && fspec$link_id == 0L) {
-    # Gaussian dispersion estimation:
-    # - If full-rank small-p (p_work <= 0.75 * n): exact unbiased full-model residual variance (exact Studentized F!)
-    # - If high-dimensional (p_work > 0.75 * n): robust MAD / baseline variance, refined after 1st ISIS pass!
+    # Gaussian dispersion estimation (respecting observation weights / masked NA cells!)
+    has_var_wt <- any(wt != 1.0)
     if (!is_sparse && p_work <= 0.75 * n && p_work <= 500L) {
-      qrX <- qr(X_work)
-      if (qrX$rank == p_work && (n - p_work) >= 5L) {
-        R_full <- as.matrix(qr.resid(qrX, Y_fit - O_fit))
-        nu_df <- n - p_work
-        phi <- pmax(1e-10, colSums(R_full^2) / nu_df)
+      if (!has_var_wt) {
+        qrX <- qr(X_work)
+        if (qrX$rank == p_work && (n - p_work) >= 5L) {
+          R_full <- as.matrix(qr.resid(qrX, Y_fit - O_fit))
+          nu_df <- n - p_work
+          phi <- pmax(1e-10, colSums(R_full^2) / nu_df)
+        } else {
+          phi <- pmax(1e-10, apply(Y_fit - O_fit, 2L, stats::var))
+        }
       } else {
-        phi <- pmax(1e-10, apply(Y_fit - O_fit, 2L, stats::var))
+        phi <- numeric(m)
+        for (c in seq_len(m)) {
+          wc <- wt[, min(c, ncol(wt))]
+          ok_c <- wc > 0
+          df_c <- sum(ok_c) - p_work
+          if (df_c >= 5L) {
+            sw <- sqrt(wc[ok_c])
+            qrXc <- qr(X_work[ok_c, , drop = FALSE] * sw)
+            if (qrXc$rank == p_work) {
+              rc <- qr.resid(qrXc, (Y_fit[ok_c, c] - O_fit[ok_c, c]) * sw)
+              phi[c] <- max(1e-10, sum(rc^2) / df_c)
+              nu_df <- min(nu_df, df_c)
+              next
+            }
+          }
+          yc <- Y_fit[ok_c, c] - O_fit[ok_c, c]
+          phi[c] <- max(1e-10, if (length(yc) > 1L) stats::var(yc) else 1.0)
+        }
       }
     } else {
       # High-dimensional initial scale estimate (refined via refitted residual after screening)
-      phi <- pmax(1e-10, apply(Y_fit - O_fit, 2L, function(v) {
-        s <- stats::var(v); if (!is.finite(s) || s <= 0) 1.0 else s
-      }))
+      phi <- numeric(m)
+      for (c in seq_len(m)) {
+        wc <- wt[, min(c, ncol(wt))]
+        yc <- (Y_fit[, c] - O_fit[, c])[wc > 0]
+        s <- if (length(yc) > 1L) stats::var(yc) else 1.0
+        phi[c] <- if (is.finite(s) && s > 0) max(1e-10, s) else 1.0
+      }
     }
   } else {
     # Gamma / IG / quasi pilot dispersion
@@ -429,7 +522,7 @@ gselect <- function(X, y, family = stats::gaussian(),
   # ============================================================================
   use_sparse_deconv <- (is_sparse && nonnegative && fspec$link_id == 0L &&
                         fspec$id %in% c(0L, 1L, 3L, 5L) &&
-                        !is_gee && G > 200L && all(group_sizes == 1L))
+                        !is_gee && !has_na && G > 200L && all(group_sizes == 1L))
 
   if (use_sparse_deconv) {
     mand_cols <- which(group_id_work == 0L)
@@ -664,14 +757,16 @@ gselect <- function(X, y, family = stats::gaussian(),
       # High-dimensional Gaussian unknown-variance refinement on EVERY ISIS round
       # until the residual scale converges cleanly to the true noise variance!
       if (is.null(dispersion) && fspec$id == 0L && fspec$link_id == 0L) {
-        df_res <- max(5L, n - n_always - sum(group_sizes[res$global_support]))
-        rss_c <- colSums((Y_sub - res$eta)^2)
+        w_eff <- if (ncol(wt_sub) == ncol(Y_sub)) wt_sub else matrix(wt_sub[, 1L], n, ncol(Y_sub))
+        n_pos_c <- colSums(w_eff > 0)
+        df_res <- pmax(5L, n_pos_c - n_always - sum(group_sizes[res$global_support]))
+        rss_c <- colSums(w_eff * (Y_sub - res$eta)^2)
         phi_new <- pmax(1e-10, rss_c / df_res)
         if (any(abs(log(phi_new / phi_cur)) > 0.03)) {
           phi_cur <- phi_new
           res <- solve_pool(pool, res$global_support, phi_cur, pen_cur, FALSE)
-          df_res2 <- max(5L, n - n_always - sum(group_sizes[res$global_support]))
-          phi_cur <- pmax(1e-10, colSums((Y_sub - res$eta)^2) / df_res2)
+          df_res2 <- pmax(5L, n_pos_c - n_always - sum(group_sizes[res$global_support]))
+          phi_cur <- pmax(1e-10, colSums(w_eff * (Y_sub - res$eta)^2) / df_res2)
         }
       }
 
@@ -758,12 +853,23 @@ gselect <- function(X, y, family = stats::gaussian(),
     )
   }
 
+  # If univariate rows were dropped due to NA in y, restore full n_orig predictions
+  if (!is.null(X_full_orig)) {
+    X_pred_full <- if (intercept) {
+      if (inherits(X_full_orig, "sparseMatrix")) {
+        methods::as(cbind(Matrix::Matrix(1.0, nrow = n_orig, ncol = 1L, sparse = TRUE), X_full_orig), "dgCMatrix")
+      } else cbind(1.0, X_full_orig)
+    } else X_full_orig
+    eta_final <- O_full_orig + as.matrix(X_pred_full %*% B_full)
+  }
+
+  n_out <- nrow(eta_final)
   mu_final <- if (fspec$id == 6L) {
     fspec$f$linkinv(eta_final)
   } else if (fspec$id == 7L) {
     exp(eta_final)
   } else {
-    matrix(fspec$f$linkinv(as.numeric(eta_final)), n, m, dimnames = list(NULL, y_names))
+    matrix(fspec$f$linkinv(as.numeric(eta_final)), n_out, m, dimnames = list(NULL, y_names))
   }
 
   # Compute optional empirical-Bayes / James-Stein shrinkage factor for Gaussian prediction
@@ -819,7 +925,8 @@ gselect <- function(X, y, family = stats::gaussian(),
     unit_price = pen$unit_price,
     size_cost = pen$size_cost,
     max_groups = max_groups,
-    n = n, p = p_orig, m = m, G = G,
+    n = n_orig, n_obs = n, p = p_orig, m = m, G = G,
+    has_na = has_na, missing_fraction = missing_fraction, na_rows = na_rows,
     n_fits = n_fits_final,
     status = status_final,
     engine = if (status_final == "enumerated") "exact" else if (G > (if (is.null(screen_k)) max(120L, 4L * max_groups) else screen_k)) "isis_splicing" else "active_splicing",

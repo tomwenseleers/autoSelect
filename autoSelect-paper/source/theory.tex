@@ -43,7 +43,7 @@ When $\phi$ is unknown and estimated by $\widehat\phi = \|(I - P_X)Y\|_2^2 / \nu
 \label{prop:chibar}
 Let $Z = (Z_1, \dots, Z_r)^\top \sim \mathcal{N}(0, I_r)$ represent the standardised null score vector of an $r$-dimensional nonnegative group ($\beta_g \in \R_{\ge 0}^r$) with orthogonal columns (such as $m = r$ independent response channels for a single column $x_j$). Under $H_0: \beta_g = 0$, the exact constrained likelihood-ratio statistic is
 \[
-  T_r^+ \;=\; \min_{\beta \ge 0} \|Z - \beta\|_2^2_{\text{drop}} \;=\; \sum_{j=1}^r \max(0, Z_j)^2.
+  T_r^+ \;=\; \|Z\|_2^2 - \min_{\beta \ge 0} \|Z - \beta\|_2^2 \;=\; \sum_{j=1}^r \max(0, Z_j)^2.
 \]
 Its exact distribution and first two moments are:
 \begin{enumerate}
@@ -164,4 +164,22 @@ For (2), for each individual split $b$, Poisson thinning independence implies $\
   \;\le\; \E\!\left[\frac{|\widehat S_b \cap \mathcal{H}_0|}{\max(1, |\widehat S_b|)}\right] \;\le\; 1.
 \]
 By linearity of expectation (requiring \emph{no} independence across $b = 1,\dots,B$), averaging over $b = 1, \dots, B$ gives $\sum_{g \in \mathcal{H}_0} \E[E_g^{\mathrm{pool}}] \le 1$. Markov's inequality immediately establishes $\Prob(\exists g \in \mathcal{H}_0 : E_g^{\mathrm{pool}} \ge 1/\alpha) \le \alpha \sum_{g \in \mathcal{H}_0} \E[E_g^{\mathrm{pool}}] \le \alpha$, and applying e-BH to $\{E_g^{\mathrm{pool}}\}$ controls FDR at level $\alpha$ by \citet{wang2022ebh}.
+\end{proof}
+
+
+\section{Exact EM and CRT-Poisson MM Derivations for Harmonised Families}
+\label{app:harm_em}
+
+\begin{proposition}[Monotone Ascent for Harmonised Selection Families]
+\label{prop:sel_harm_mm}
+For any fixed active group support $S$, let $w_{ik} \ge 0$ denote prior observation weights with $w_{ik} = 0$ on unobserved cells $(i,k) \notin \Omega$, and let $\eta^{(t)} = O + W\gamma^{(t)} + X_S B_S^{(t)}$ be the current iterate.
+\begin{enumerate}
+  \item \textbf{Zero-inflated selection (\code{select\_zip()}, \code{select\_zinb()}):} Updating structural-zero posteriors $\tau_{ik}^{(t)} = \ind_{\{Y_{ik}=0\}}\pi_{0k}^{(t)} / \{\pi_{0k}^{(t)} + (1-\pi_{0k}^{(t)})P_{\mathrm{count}}(0 \mid \mu_{ik}^{(t)}, \theta_k^{(t)})\}$ and solving the weighted Poisson or NB2 subproblem with weights $\widetilde w_{ik}^{(t)} = w_{ik}(1-\tau_{ik}^{(t)})$ monotonically increases the exact marginal zero-inflated log-likelihood.
+  \item \textbf{Dirichlet--Multinomial selection (\code{select\_dm()}):} With $\alpha_{ik} = \exp(\eta_{ik})$, $A_i = \sum_{k:(i,k)\in\Omega} \alpha_{ik}$, and $N_i = \sum_{k:(i,k)\in\Omega} Y_{ik}$, setting $\widetilde y_{ik}^{(t)} = \alpha_{ik}^{(t)}\{\psi(Y_{ik} + \alpha_{ik}^{(t)}) - \psi(\alpha_{ik}^{(t)})\}$ and $\widetilde e_i^{(t)} = \psi(N_i + A_i^{(t)}) - \psi(A_i^{(t)})$ \citep{zhou2018crt} constructs a tight global Poisson-log minoriser with offset $\log \widetilde e_i^{(t)}$, so each compiled Poisson-log M-step strictly increases the exact Dirichlet--Multinomial log-likelihood without pseudocounts.
+  \item \textbf{Student-$t$ (\code{select\_student\_t()}) and Tobit (\code{select\_tobit()}):} Scale-mixture weights $\widetilde w_{ik}^{(t)} = w_{ik}(\nu+1)/\{\nu + (Y_{ik}-\eta_{ik}^{(t)})^2/\phi_k\}$ and truncated-normal censored expectations $\widetilde Y_{ik}^{(t)} = \eta_{ik}^{(t)} - \sqrt{\phi_k}\,\varphi(z_{ik}^{(t)})/\Phi(z_{ik}^{(t)})$ ($z_{ik}^{(t)} = (L_k - \eta_{ik}^{(t)})/\sqrt{\phi_k}$) yield exact monotone EM Gaussian M-steps inside \code{gselect()}.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Parts~(1) and~(3) follow by standard EM Jensen minorisation on the latent zero-inflation, Gamma scale-mixture, and latent-normal censoring representations. For Part~(2), convexity of $\eta \mapsto \log\Gamma(y + e^\eta) - \log\Gamma(e^\eta)$ ($y \ge 1$) and $A \mapsto \log\Gamma(A) - \log\Gamma(N_i + A)$ yields tangent lower bounds at $\eta^{(t)}$ whose sum equals $\sum_{(i,k)\in\Omega}\{\widetilde y_{ik}^{(t)}(\eta_{ik} - \eta_{ik}^{(t)}) - \widetilde e_i^{(t)}(e^{\eta_{ik}} - e^{\eta_{ik}^{(t)}})\}$, touching $\mathcal{L}_{\mathrm{DM}}(\eta) - \mathcal{L}_{\mathrm{DM}}(\eta^{(t)})$ tightly at $\eta = \eta^{(t)}$.
 \end{proof}

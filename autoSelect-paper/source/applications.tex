@@ -102,3 +102,35 @@ Figure~\ref{fig:cancer_phylo}B reveals a striking double confirmation of why bot
   \item Under \textbf{ordinary OLS} (ignoring phylogeny), exact best subset selection (\code{ic = "support"}) selects \emph{two} predictors: female body mass (\code{log\_FW}, $\widehat\beta = +0.1255$) and litter size (\code{log\_LS}, $\widehat\beta = -0.2242$, $R^2 = 0.463$). Yet running exact conditional Beta-ray \code{selective\_inference()} already flags that \code{log\_LS} is \emph{not} selectively significant ($p_{\text{sel}} = 0.338$), whereas \code{log\_FW} is highly significant ($p_{\text{sel}} = 1.90 \times 10^{-8}$).
   \item Under \textbf{Phylogenetic GLS} (\code{phylo = tree, phylo\_model = "lambda"}), \auto\ estimates substantial phylogenetic signal via exact REML ($\widehat\lambda = 0.492$) in 0.02\,s. Because litter size exhibits strong clade-level inertia (canids bear large litters while felids and ursids bear small litters), phylogenetic whitening removes \code{log\_LS} entirely from the selected model, retaining \emph{only} female body mass (\code{log\_FW}, $\widehat\beta = +0.1224$)—which is decisively confirmed by exact conditional Beta-ray \code{selective\_inference()} using 100\% of the 91 species ($F = 34.79$, exact selective $p = 7.25 \times 10^{-6}$).
 \end{enumerate}
+
+\subsection{Cross-Suite Harmonised Families and Native Missing-Response Support}
+\label{sec:app_harm}
+
+To align \auto\ seamlessly with the broader five-package \pkg{auto}-suite for single-cell dropout counts, overdispersed compositional microbiomes, outlier-contaminated measurements, limit-of-detection (LOD) assays, and partially missing multichannel panels, \code{gselect()} natively supports five extended families via exact EM and CRT-Poisson MM wrappers (Appendix~\ref{app:harm_em}) alongside native \code{NA} response masking:
+\begin{itemize}
+  \item \textbf{Zero-inflated counts (\code{select\_zip()}, \code{select\_zinb()}):} Structural-zero EM weights $(1 - \tau_{ik})$ isolate true covariate effects on biological expression counts under heavy technical dropout ($\pi_0$) while profiling NB2 dispersion automatically.
+  \item \textbf{Overdispersed Dirichlet--Multinomial regression (\code{select\_dm()}):} Exact CRT-Poisson MM \citep{zhou2018crt} selects shared environmental or clinical drivers across an overdispersed compositional count matrix $Y$ with zero pseudocounts.
+  \item \textbf{Outlier-robust and left-censored selection (\code{select\_student\_t(df)}, \code{select\_tobit(lod)}):} Scale-mixture EM neutralises gross technical spikes, while exact inverse-Mills-ratio EM handles left-censored assay detection limits.
+  \item \textbf{Native missing-response handling (\code{NA} in $y$ or multichannel $Y$):} Univariate missing entries are cleanly masked during estimation while returning full-$n$ predictions; multichannel matrices with entrywise \code{NA}s assign zero observation weight ($w_{ik} = 0$) to unobserved cells inside the compiled C++17 solver and dispersion estimator, retaining every partially observed sample without listwise deletion.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Cross-suite harmonised family and native \code{NA} benchmarks in \auto} ($n = 240, p = 25$, \code{ic = "support"}, 2 OpenMP threads; \code{cross\_suite\_harmonisation.csv}). Every task achieves exact support recovery ($F_1 = 1.000$).}
+\label{tab:sel_harm}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+Regression Task & Specification & Time (s) & Support $F_1$ & Recovered Support \& Diagnostics \\
+\midrule
+ZINB selection (35\% dropout) & \code{select\_zinb()} & 0.19 & \textbf{1.000} & Exact $\{x_2,x_7,x_{15}\}$, $\widehat\pi_0 = 0.37$ (true $0.35$) \\
+DM compositional drivers ($m=6$) & \code{select\_dm()} & 0.66 & \textbf{1.000} & Exact $\{x_1,x_5\}$, zero pseudocounts \\
+Student-$t$ robust (7.5\% spikes) & \code{select\_student\_t(4)} & $<0.01$ & \textbf{1.000} & Exact $\{x_3,x_{11}\}$ under $\pm 24\sigma$ outliers \\
+Tobit LOD (left-censored at 0) & \code{select\_tobit(lod=0)} & 0.01 & \textbf{1.000} & Exact $\{x_3,x_{11}\}$, latent $\eta$ $r = 1.000$ \\
+Multichannel native \code{NA} (15\% NA) & \code{gaussian(), grouped=TRUE} & $<0.01$ & \textbf{1.000} & Exact $\{x_4,x_{12}\}$, zero rows dropped \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As verified in Table~\ref{tab:sel_harm}, \auto\ achieves exact support recovery ($F_1 = \mathbf{1.000}$) across all five tasks in milliseconds, estimating the exact ZINB structural dropout fraction ($\widehat\pi_0 = 0.37$ vs.\ true $0.35$) and recovering the true uncensored Tobit linear predictor at $r = 1.000$.

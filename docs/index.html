@@ -13,8 +13,8 @@
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
 <meta property="og:title" content="autoSelect — Unified best subset and group selection for GLMs, GLS, and GEE">
-<meta name="description" content="One lean, OpenMP-parallelised R/C++17 framework for best subset and best subset of groups selection across 8 GLM families, CLR multinomial, Cox survival, Phylogenetic GLS, clustered/phylogenetic GEE, 1M-variable dense ISIS, 10k x 10k x 550 nonnegative GC/MS deconvolution, and exact universal/selective inference.">
-<meta property="og:description" content="One lean, OpenMP-parallelised R/C++17 framework for best subset and best subset of groups selection across 8 GLM families, CLR multinomial, Cox survival, Phylogenetic GLS, clustered/phylogenetic GEE, 1M-variable dense ISIS, 10k x 10k x 550 nonnegative GC/MS deconvolution, and exact universal/selective inference.">
+<meta name="description" content="One lean, OpenMP-parallelised R/C++17 framework for best subset and best subset of groups selection across 13 GLM &amp; extended families (including ZIP, ZINB, Dirichlet-Multinomial, Student-t, Tobit), CLR multinomial, Cox survival, native NA responses, Phylogenetic GLS, clustered/phylogenetic GEE, 1M-variable dense ISIS, 10k x 10k x 550 nonnegative GC/MS deconvolution, and exact universal/selective inference.">
+<meta property="og:description" content="One lean, OpenMP-parallelised R/C++17 framework for best subset and best subset of groups selection across 13 GLM &amp; extended families (including ZIP, ZINB, Dirichlet-Multinomial, Student-t, Tobit), CLR multinomial, Cox survival, native NA responses, Phylogenetic GLS, clustered/phylogenetic GEE, 1M-variable dense ISIS, 10k x 10k x 550 nonnegative GC/MS deconvolution, and exact universal/selective inference.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -57,7 +57,7 @@
 </h1></div>
 <p><strong>Unified Best Subset and Best Subset of Groups Selection for GLMs, GLS, and GEE with Selective and Universal Inference</strong></p>
 <p><code>autoSelect</code> (<code><a href="reference/gselect.html">gselect()</a></code> / <code><a href="reference/gselect.html">auto_select()</a></code>) is a lean, OpenMP-parallelised R/C++17 package that unifies <strong>best subset selection (BSS)</strong> and <strong>best subset of groups selection (BSGS)</strong> across univariate and multichannel exponential dispersion families, class-symmetric multinomial logistic regression, Cox proportional hazards survival models, generalised least squares (including <strong>Phylogenetic GLS</strong> with REML Pagel’s <span class="math inline">\lambda</span>), clustered and <strong>Phylogenetic GEEs</strong>, and large-scale sparse nonnegative multichannel deconvolution—all under <strong>one</strong> Fisher-information and Kraft-coded penalised-deviance objective without requiring cross-validation grids.</p>
-<p>Part of the unified <strong><code>auto</code>-suite</strong> alongside <a href="https://tomwenseleers.github.io/autoGMF/" class="external-link"><code>autoGMF</code></a>, <a href="https://tomwenseleers.github.io/autoGTF/" class="external-link"><code>autoGTF</code></a>, and <a href="https://tomwenseleers.github.io/autoGRRR/" class="external-link"><code>autoGRRR</code></a>.</p>
+<p>Part of the unified five-package <strong><code>auto</code>-suite</strong> alongside <a href="https://tomwenseleers.github.io/autoGMF/" class="external-link"><code>autoGMF</code></a>, <a href="https://tomwenseleers.github.io/autoGTF/" class="external-link"><code>autoGTF</code></a>, <a href="https://tomwenseleers.github.io/autoGRRR/" class="external-link"><code>autoGRRR</code></a>, and <a href="https://tomwenseleers.github.io/autoCluster/" class="external-link"><code>autoCluster</code></a>.</p>
 <hr>
 <div class="section level2">
 <h2 id="one-unified-interface-eleven-scientific-workflows">One Unified Interface, Eleven Scientific Workflows<a class="anchor" aria-label="anchor" href="#one-unified-interface-eleven-scientific-workflows"></a>
@@ -110,6 +110,12 @@
 <tr>
 <td><strong>Clustered &amp; Phylogenetic GEE + Sandwich</strong></td>
 <td><code>gselect(X, y, binomial(), cluster = id, corstr = "exchangeable")</code></td>
+</tr>
+<tr>
+<td><strong>Zero-Inflated, DM CoDA, Robust, Tobit &amp; Native <code>NA</code>s</strong></td>
+<td>
+<code><a href="reference/select_extended_families.html">select_zip()</a></code>, <code><a href="reference/select_extended_families.html">select_zinb()</a></code>, <code><a href="reference/select_extended_families.html">select_dm()</a></code>, <code><a href="reference/select_extended_families.html">select_student_t()</a></code>, <code><a href="reference/select_extended_families.html">select_tobit()</a></code>, native <code>NA</code> in <span class="math inline">y</span>/<span class="math inline">Y</span>
+</td>
 </tr>
 <tr>
 <td><strong>Exact Finite-Sample Universal / Selective / Thinning Inference</strong></td>
@@ -179,6 +185,11 @@
 <div class="float">
 <img src="reference/figures/fig4_calibration_and_inference.png" alt="200-replicate empirical Type I error, GEE sandwich inflation, and post-selection inference calibration"><div class="figcaption">200-replicate empirical Type I error, GEE sandwich inflation, and post-selection inference calibration</div>
 </div>
+</div>
+<div class="section level3">
+<h3 id="id_5-cross-suite-harmonised-families--native-missing-response-support">5. Cross-Suite Harmonised Families &amp; Native Missing-Response Support<a class="anchor" aria-label="anchor" href="#id_5-cross-suite-harmonised-families--native-missing-response-support"></a>
+</h3>
+<p><code>autoSelect</code> achieves exact support recovery (<span class="math inline">F_1 = \mathbf{1.000}</span>) in milliseconds across <code><a href="reference/select_extended_families.html">select_zinb()</a></code> (35% dropout, <span class="math inline">\widehat\pi_0 = 0.37</span>, <code>0.19 s</code>), <code><a href="reference/select_extended_families.html">select_dm()</a></code> (overdispersed compositional driver selection with zero pseudocounts, <code>0.66 s</code>), <code>select_student_t(4)</code> (7.5% <span class="math inline">\pm 24\sigma</span> outliers, <code>&lt;0.01 s</code>), <code>select_tobit(lod = 0)</code> (left-censored LOD, <span class="math inline">\eta\,r = 1.000</span>), and 15% entrywise multichannel <code>NA</code>s without dropping partially observed rows.</p>
 <hr>
 </div>
 </div>
