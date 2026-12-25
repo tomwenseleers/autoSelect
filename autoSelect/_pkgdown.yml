@@ -53,6 +53,7 @@ reference:
   - gselect
   - gselect_formula
   - read_plink
+  - read_10x
   - select_penalty
   - select_nb
   - select_extended_families

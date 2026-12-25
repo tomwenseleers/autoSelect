@@ -136,23 +136,30 @@ gselect <- function(X, y = NULL, family = stats::gaussian(),
   phylo_model <- match.arg(phylo_model)
   corstr <- match.arg(corstr)
 
-  # Direct 2-bit PLINK .bed/.bim/.fam path -> out-of-core 2-bit GWAS ISIS
+  # Direct file-path inputs:
+  #   (a) 10x Genomics directory / .mtx / .mtx.gz / .h5 / AnnData .h5ad -> sparse dgCMatrix
+  #   (b) 2-bit PLINK .bed/.bim/.fam path -> out-of-core 2-bit GWAS ISIS
   if (is.character(X) && length(X) == 1L) {
-    return(.gselect_plink(
-      prefix = X, y = y, covariates = covariates, family = family,
-      group = group, grouped = grouped, always = always,
-      intercept = intercept, nonnegative = nonnegative,
-      weights = weights, offset = offset, dispersion = dispersion,
-      ic = ic, alpha = alpha, custom_penalty = custom_penalty,
-      cov = cov, prec = prec, phylo = phylo,
-      phylo_model = phylo_model, phylo_param = phylo_param,
-      cluster = cluster, corstr = corstr, rho = rho,
-      cluster_adjust = cluster_adjust,
-      max_groups = max_groups, exact = exact,
-      screen_k = screen_k, max_isis = max_isis, pair_swaps = pair_swaps,
-      ncores = ncores, keep_data = keep_data,
-      max_irls = max_irls, tol = tol, call = match.call()
-    ))
+    is_10x_path <- dir.exists(X) || grepl("\\.(mtx|mtx\\.gz|h5|h5ad)$", X, ignore.case = TRUE)
+    if (is_10x_path) {
+      X <- read_10x(X)
+    } else {
+      return(.gselect_plink(
+        prefix = X, y = y, covariates = covariates, family = family,
+        group = group, grouped = grouped, always = always,
+        intercept = intercept, nonnegative = nonnegative,
+        weights = weights, offset = offset, dispersion = dispersion,
+        ic = ic, alpha = alpha, custom_penalty = custom_penalty,
+        cov = cov, prec = prec, phylo = phylo,
+        phylo_model = phylo_model, phylo_param = phylo_param,
+        cluster = cluster, corstr = corstr, rho = rho,
+        cluster_adjust = cluster_adjust,
+        max_groups = max_groups, exact = exact,
+        screen_k = screen_k, max_isis = max_isis, pair_swaps = pair_swaps,
+        ncores = ncores, keep_data = keep_data,
+        max_irls = max_irls, tol = tol, call = match.call()
+      ))
+    }
   }
   if (is.null(y)) stop("y must be supplied when X is a matrix.")
   if (!is.null(covariates)) {

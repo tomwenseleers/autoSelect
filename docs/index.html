@@ -88,8 +88,10 @@
 <td><code>gselect(X_sp, Y, poisson("identity"), nonnegative = TRUE)</code></td>
 </tr>
 <tr>
-<td><strong>scRNA-seq Bulk Cell-Type Unmixing</strong></td>
-<td><code>gselect(Ref, Bulk, poisson("identity"), intercept = FALSE, nonnegative = TRUE)</code></td>
+<td><strong>scRNA-seq Bulk Deconvolution &amp; 10x <code>.mtx</code>/<code>.h5</code> I/O</strong></td>
+<td>
+<code>gselect("filtered_feature_bc_matrix.h5", y, ...)</code> / <code><a href="reference/read_10x.html">read_10x()</a></code>
+</td>
 </tr>
 <tr>
 <td><strong>Multi-class Tumour Panels (CLR Multinomial)</strong></td>

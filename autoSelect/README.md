@@ -17,7 +17,7 @@ All models minimise a single scaled penalised-deviance objective targeting eithe
 | **Ultrahigh-dim. & Direct 2-Bit PLINK `.bed` GWAS ($p \le 10^6$)** | `gselect("cohort.bed", y, covariates = pop$Q[, -1], ic = "fdr")` |
 | **Best Subset of Groups (LD blocks, pathways, factors)** | `gselect(X, y, family, group = blocks)` or `gselect_formula()` |
 | **GC/MS Multichannel Deconvolution ($10^4 \times 10^4 \times 550$)** | `gselect(X_sp, Y, poisson("identity"), nonnegative = TRUE)` |
-| **scRNA-seq Bulk Cell-Type Unmixing** | `gselect(Ref, Bulk, poisson("identity"), intercept = FALSE, nonnegative = TRUE)` |
+| **scRNA-seq Bulk Deconvolution & 10x `.mtx`/`.h5` I/O** | `gselect("filtered_feature_bc_matrix.h5", y, ...)` / `read_10x()` |
 | **Multi-class Tumour Panels (CLR Multinomial)** | `gselect(X, subtype, select_multinom(), ic = "prediction")` |
 | **High-Dim. Oncology Survival (Cox PH)** | `gselect(X, Surv(time, status), select_cox(), ic = "support")` |
 | **Overdispersed Community Ecology (NB2 + spatial)** | `gselect(X, Y_sp, select_nb(), always = spatial, grouped = TRUE)` |

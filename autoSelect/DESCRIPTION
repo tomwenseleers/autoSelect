@@ -26,8 +26,8 @@ Encoding: UTF-8
 Depends: R (>= 4.1.0)
 Imports: Rcpp, Matrix, stats, utils, methods, parallel, MASS
 LinkingTo: Rcpp
-Suggests: ape, survival, ggplot2, ggrepel, vegan, mixOmics, testthat (>= 3.0.0),
-    knitr, rmarkdown, pkgdown
+Suggests: ape, survival, ggplot2, ggrepel, vegan, mixOmics, rhdf5,
+    testthat (>= 3.0.0), knitr, rmarkdown, pkgdown
 VignetteBuilder: knitr
 SystemRequirements: C++17, OpenMP (optional)
 NeedsCompilation: yes
