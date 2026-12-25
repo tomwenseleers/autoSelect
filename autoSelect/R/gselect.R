@@ -23,13 +23,17 @@
 #' to the lock-free channel-parallel OpenMP sparse coordinate solver optimising
 #' the identical objective.
 #'
-#' @param X Design matrix (\code{n x p}), either a dense numeric \code{matrix}
-#'   or a sparse \code{Matrix::dgCMatrix}. Do not include a manual intercept
-#'   column if \code{intercept = TRUE}.
+#' @param X Design matrix (\code{n x p}), either a dense numeric \code{matrix},
+#'   a sparse \code{Matrix::dgCMatrix}, or a character path / prefix to a
+#'   2-bit PLINK 1.9 binary genotype file (\code{.bed}/\code{.bim}/\code{.fam};
+#'   triggers zero-expansion out-of-core OpenMP 2-bit ISIS multilocus GWAS). Do
+#'   not include a manual intercept column if \code{intercept = TRUE}.
 #' @param y Response: numeric vector of length \code{n}, numeric matrix
 #'   (\code{n x m}) for multichannel/multivariate outcomes, factor or count
 #'   matrix for \code{\link{select_multinom}()}, or \code{survival::Surv(time, status)}
 #'   (or 2-column \code{cbind(time, status)}) for \code{\link{select_cox}()}.
+#'   May be \code{NULL} when \code{X} is a PLINK \code{.bed} path with a
+#'   phenotype in column 6 of the \code{.fam} file.
 #' @param family GLM family object/name (\code{gaussian()}, \code{poisson()},
 #'   \code{binomial()}, \code{Gamma("log")}, \code{inverse.gaussian()},
 #'   \code{quasipoisson()}, \code{quasibinomial()}), or
@@ -100,13 +104,17 @@
 #'   (default \code{FALSE} for large \eqn{p > 2000} to save RAM).
 #' @param max_irls Maximum IRLS iterations per active-set refit (default \code{25L}).
 #' @param tol Relative convergence tolerance (default \code{1e-7}).
+#' @param covariates Optional \code{n x q} numeric matrix/data frame of
+#'   unpenalised adjustment covariates (e.g., ancestry proportions \eqn{Q} from
+#'   \code{autoCluster::gcluster("cohort.bed", mode = "admixture")$Q}, principal
+#'   components, age, or batch) forced into the model alongside the intercept.
 #' @return An object of class \code{"autoSelect"} containing fitted
 #'   \code{coefficients}, \code{selected} group names, \code{support} indices,
 #'   \code{deviance}, \code{penalty}, \code{objective}, \code{dispersion},
 #'   \code{eta}, \code{fitted.values}, and diagnostic metadata.
 #' @aliases auto_select
 #' @export
-gselect <- function(X, y, family = stats::gaussian(),
+gselect <- function(X, y = NULL, family = stats::gaussian(),
                     group = NULL, grouped = TRUE, always = NULL,
                     intercept = TRUE, nonnegative = FALSE,
                     weights = NULL, offset = NULL, dispersion = NULL,
@@ -122,11 +130,48 @@ gselect <- function(X, y, family = stats::gaussian(),
                     max_groups = NULL, exact = "auto",
                     screen_k = NULL, max_isis = 5L, pair_swaps = NULL,
                     ncores = NULL, keep_data = NULL,
-                    max_irls = 25L, tol = 1e-7) {
+                    max_irls = 25L, tol = 1e-7, covariates = NULL) {
   t0 <- proc.time()[3L]
   ic <- match.arg(ic)
   phylo_model <- match.arg(phylo_model)
   corstr <- match.arg(corstr)
+
+  # Direct 2-bit PLINK .bed/.bim/.fam path -> out-of-core 2-bit GWAS ISIS
+  if (is.character(X) && length(X) == 1L) {
+    return(.gselect_plink(
+      prefix = X, y = y, covariates = covariates, family = family,
+      group = group, grouped = grouped, always = always,
+      intercept = intercept, nonnegative = nonnegative,
+      weights = weights, offset = offset, dispersion = dispersion,
+      ic = ic, alpha = alpha, custom_penalty = custom_penalty,
+      cov = cov, prec = prec, phylo = phylo,
+      phylo_model = phylo_model, phylo_param = phylo_param,
+      cluster = cluster, corstr = corstr, rho = rho,
+      cluster_adjust = cluster_adjust,
+      max_groups = max_groups, exact = exact,
+      screen_k = screen_k, max_isis = max_isis, pair_swaps = pair_swaps,
+      ncores = ncores, keep_data = keep_data,
+      max_irls = max_irls, tol = tol, call = match.call()
+    ))
+  }
+  if (is.null(y)) stop("y must be supplied when X is a matrix.")
+  if (!is.null(covariates)) {
+    C_mat <- as.matrix(covariates); storage.mode(C_mat) <- "double"
+    if (is.null(colnames(C_mat))) colnames(C_mat) <- paste0("cov", seq_len(ncol(C_mat)))
+    n_c <- ncol(C_mat)
+    X <- if (inherits(X, "sparseMatrix")) {
+      methods::as(cbind(Matrix::Matrix(C_mat, sparse = TRUE), X), "dgCMatrix")
+    } else {
+      cbind(C_mat, as.matrix(X))
+    }
+    if (!is.null(group)) group <- c(colnames(C_mat), as.character(group))
+    alw_new <- seq_len(n_c)
+    if (!is.null(always)) {
+      alw_extra <- if (is.character(always)) match(always, colnames(X)) else if (is.logical(always)) (which(always) + n_c) else (as.integer(always) + n_c)
+      alw_new <- sort(unique(c(alw_new, alw_extra[!is.na(alw_extra)])))
+    }
+    always <- alw_new
+  }
 
   # Dispatch harmonised extended families (ZIP, ZINB, DM, Student-t, Tobit)
   if (!is.function(family) && !is.null(attr(family, "as_ext"))) {

@@ -51,6 +51,73 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// read_plink_bed_cpp
+List read_plink_bed_cpp(const std::string& bed_path, int n, int p, bool as_sparse, int impute_mode);
+RcppExport SEXP _autoSelect_read_plink_bed_cpp(SEXP bed_pathSEXP, SEXP nSEXP, SEXP pSEXP, SEXP as_sparseSEXP, SEXP impute_modeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type bed_path(bed_pathSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< int >::type p(pSEXP);
+    Rcpp::traits::input_parameter< bool >::type as_sparse(as_sparseSEXP);
+    Rcpp::traits::input_parameter< int >::type impute_mode(impute_modeSEXP);
+    rcpp_result_gen = Rcpp::wrap(read_plink_bed_cpp(bed_path, n, p, as_sparse, impute_mode));
+    return rcpp_result_gen;
+END_RCPP
+}
+// write_plink_bed_cpp
+void write_plink_bed_cpp(const std::string& bed_path, SEXP Y_dense_or_null, const IntegerVector& sp_p, const IntegerVector& sp_i, const NumericVector& sp_x, int n, int p);
+RcppExport SEXP _autoSelect_write_plink_bed_cpp(SEXP bed_pathSEXP, SEXP Y_dense_or_nullSEXP, SEXP sp_pSEXP, SEXP sp_iSEXP, SEXP sp_xSEXP, SEXP nSEXP, SEXP pSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type bed_path(bed_pathSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type Y_dense_or_null(Y_dense_or_nullSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type sp_p(sp_pSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type sp_i(sp_iSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type sp_x(sp_xSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< int >::type p(pSEXP);
+    write_plink_bed_cpp(bed_path, Y_dense_or_null, sp_p, sp_i, sp_x, n, p);
+    return R_NilValue;
+END_RCPP
+}
+// screen_plink_topk_cpp
+List screen_plink_topk_cpp(const std::string& bed_path, int n_bed, int p, const NumericVector& R_work, const NumericVector& W_work, const IntegerVector& row_map, const IntegerVector& exclude_snps, bool nonnegative, int top_k, int ncores);
+RcppExport SEXP _autoSelect_screen_plink_topk_cpp(SEXP bed_pathSEXP, SEXP n_bedSEXP, SEXP pSEXP, SEXP R_workSEXP, SEXP W_workSEXP, SEXP row_mapSEXP, SEXP exclude_snpsSEXP, SEXP nonnegativeSEXP, SEXP top_kSEXP, SEXP ncoresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type bed_path(bed_pathSEXP);
+    Rcpp::traits::input_parameter< int >::type n_bed(n_bedSEXP);
+    Rcpp::traits::input_parameter< int >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type R_work(R_workSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type W_work(W_workSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type row_map(row_mapSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type exclude_snps(exclude_snpsSEXP);
+    Rcpp::traits::input_parameter< bool >::type nonnegative(nonnegativeSEXP);
+    Rcpp::traits::input_parameter< int >::type top_k(top_kSEXP);
+    Rcpp::traits::input_parameter< int >::type ncores(ncoresSEXP);
+    rcpp_result_gen = Rcpp::wrap(screen_plink_topk_cpp(bed_path, n_bed, p, R_work, W_work, row_map, exclude_snps, nonnegative, top_k, ncores));
+    return rcpp_result_gen;
+END_RCPP
+}
+// extract_plink_cols_cpp
+NumericMatrix extract_plink_cols_cpp(const std::string& bed_path, int n_bed, int p, const IntegerVector& cols_1based, const IntegerVector& keep_rows_0based, bool impute_mean);
+RcppExport SEXP _autoSelect_extract_plink_cols_cpp(SEXP bed_pathSEXP, SEXP n_bedSEXP, SEXP pSEXP, SEXP cols_1basedSEXP, SEXP keep_rows_0basedSEXP, SEXP impute_meanSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type bed_path(bed_pathSEXP);
+    Rcpp::traits::input_parameter< int >::type n_bed(n_bedSEXP);
+    Rcpp::traits::input_parameter< int >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type cols_1based(cols_1basedSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type keep_rows_0based(keep_rows_0basedSEXP);
+    Rcpp::traits::input_parameter< bool >::type impute_mean(impute_meanSEXP);
+    rcpp_result_gen = Rcpp::wrap(extract_plink_cols_cpp(bed_path, n_bed, p, cols_1based, keep_rows_0based, impute_mean));
+    return rcpp_result_gen;
+END_RCPP
+}
 // screen_dense_cpp
 NumericMatrix screen_dense_cpp(const NumericMatrix& X, const NumericMatrix& R_work, const NumericMatrix& W_work, const IntegerVector& group_id, int G, bool nonnegative, bool grouped, const NumericVector& col_h, int ncores);
 RcppExport SEXP _autoSelect_screen_dense_cpp(SEXP XSEXP, SEXP R_workSEXP, SEXP W_workSEXP, SEXP group_idSEXP, SEXP GSEXP, SEXP nonnegativeSEXP, SEXP groupedSEXP, SEXP col_hSEXP, SEXP ncoresSEXP) {
@@ -153,6 +220,10 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_autoSelect_active_splicing_cpp", (DL_FUNC) &_autoSelect_active_splicing_cpp, 31},
+    {"_autoSelect_read_plink_bed_cpp", (DL_FUNC) &_autoSelect_read_plink_bed_cpp, 5},
+    {"_autoSelect_write_plink_bed_cpp", (DL_FUNC) &_autoSelect_write_plink_bed_cpp, 7},
+    {"_autoSelect_screen_plink_topk_cpp", (DL_FUNC) &_autoSelect_screen_plink_topk_cpp, 10},
+    {"_autoSelect_extract_plink_cols_cpp", (DL_FUNC) &_autoSelect_extract_plink_cols_cpp, 6},
     {"_autoSelect_screen_dense_cpp", (DL_FUNC) &_autoSelect_screen_dense_cpp, 9},
     {"_autoSelect_dense_col_norms_cpp", (DL_FUNC) &_autoSelect_dense_col_norms_cpp, 3},
     {"_autoSelect_screen_dense_topk_cpp", (DL_FUNC) &_autoSelect_screen_dense_topk_cpp, 10},

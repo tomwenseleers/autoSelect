@@ -48,10 +48,11 @@ navbar:
       href: articles/benchmarks.html
 reference:
 - title: Core Unified Best Subset & Group Selection Engine
-  desc: Fit CV-free best subset and best subset of groups selection across univariate/multichannel GLMs, GLS/Phylogenetic GLS, clustered/phylogenetic GEEs, and sparse nonnegative deconvolution.
+  desc: Fit CV-free best subset and best subset of groups selection across univariate/multichannel GLMs, GLS/Phylogenetic GLS, clustered/phylogenetic GEEs, direct 2-bit PLINK .bed multilocus GWAS, and sparse nonnegative deconvolution.
   contents:
   - gselect
   - gselect_formula
+  - read_plink
   - select_penalty
   - select_nb
   - select_extended_families

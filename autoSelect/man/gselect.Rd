@@ -7,7 +7,7 @@
 \usage{
 gselect(
   X,
-  y,
+  y = NULL,
   family = stats::gaussian(),
   group = NULL,
   grouped = TRUE,
@@ -37,12 +37,13 @@ gselect(
   ncores = NULL,
   keep_data = NULL,
   max_irls = 25L,
-  tol = 1e-07
+  tol = 1e-07,
+  covariates = NULL
 )
 
 auto_select(
   X,
-  y,
+  y = NULL,
   family = stats::gaussian(),
   group = NULL,
   grouped = TRUE,
@@ -72,18 +73,23 @@ auto_select(
   ncores = NULL,
   keep_data = NULL,
   max_irls = 25L,
-  tol = 1e-07
+  tol = 1e-07,
+  covariates = NULL
 )
 }
 \arguments{
-\item{X}{Design matrix (\code{n x p}), either a dense numeric \code{matrix}
-or a sparse \code{Matrix::dgCMatrix}. Do not include a manual intercept
-column if \code{intercept = TRUE}.}
+\item{X}{Design matrix (\code{n x p}), either a dense numeric \code{matrix},
+a sparse \code{Matrix::dgCMatrix}, or a character path / prefix to a
+2-bit PLINK 1.9 binary genotype file (\code{.bed}/\code{.bim}/\code{.fam};
+triggers zero-expansion out-of-core OpenMP 2-bit ISIS multilocus GWAS). Do
+not include a manual intercept column if \code{intercept = TRUE}.}
 
 \item{y}{Response: numeric vector of length \code{n}, numeric matrix
 (\code{n x m}) for multichannel/multivariate outcomes, factor or count
 matrix for \code{\link{select_multinom}()}, or \code{survival::Surv(time, status)}
-(or 2-column \code{cbind(time, status)}) for \code{\link{select_cox}()}.}
+(or 2-column \code{cbind(time, status)}) for \code{\link{select_cox}()}.
+May be \code{NULL} when \code{X} is a PLINK \code{.bed} path with a
+phenotype in column 6 of the \code{.fam} file.}
 
 \item{family}{GLM family object/name (\code{gaussian()}, \code{poisson()},
 \code{binomial()}, \code{Gamma("log")}, \code{inverse.gaussian()},
@@ -184,6 +190,11 @@ object for \code{\link{selective_inference}} or \code{\link{sandwich_inference}}
 \item{max_irls}{Maximum IRLS iterations per active-set refit (default \code{25L}).}
 
 \item{tol}{Relative convergence tolerance (default \code{1e-7}).}
+
+\item{covariates}{Optional \code{n x q} numeric matrix/data frame of
+unpenalised adjustment covariates (e.g., ancestry proportions \eqn{Q} from
+\code{autoCluster::gcluster("cohort.bed", mode = "admixture")$Q}, principal
+components, age, or batch) forced into the model alongside the intercept.}
 }
 \value{
 An object of class \code{"autoSelect"} containing fitted

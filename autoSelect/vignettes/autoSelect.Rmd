@@ -158,3 +158,27 @@ fit_mc <- gselect(X_e, Y_mc, family = gaussian(), grouped = TRUE, ic = "support"
 list(univariate_na = fit_una$selected, n_pred = nrow(fit_una$fitted.values),
      multichannel_na = fit_mc$selected)
 ```
+
+---
+
+## Direct 2-Bit PLINK `.bed` Multilocus GWAS (`read_plink()` / `write_plink()`)
+
+For genome-wide association studies (GWAS), `gselect()` accepts a 2-bit PLINK 1.9 `.bed`/`.bim`/`.fam` path directly as `X`—streaming packed 2-bit bytes in OpenMP without ever expanding the full genotype matrix into RAM, while forcing ancestry/population-structure `covariates` (e.g. `pop$Q[, -1]` from `autoCluster::gcluster("cohort.bed", mode = "admixture")`) into the model unpenalised:
+
+```{r plink-gwas-demo}
+set.seed(2026)
+n_g <- 250L; p_g <- 500L
+G_demo <- matrix(rbinom(n_g * p_g, 2L, rep(runif(p_g, 0.1, 0.45), each = n_g)), n_g, p_g)
+colnames(G_demo) <- paste0("rs", seq_len(p_g))
+G_demo[sample.int(length(G_demo), 500L)] <- NA_real_   # 0.4% missing calls
+pop_pc <- cbind(PC1 = rnorm(n_g))
+y_demo <- 1.0 + 0.9 * pop_pc[, 1] + 1.1 * ifelse(is.na(G_demo[, 40]), 0, G_demo[, 40]) -
+          1.0 * ifelse(is.na(G_demo[, 220]), 0, G_demo[, 220]) + rnorm(n_g)
+
+pref <- tempfile("vignette_gwas_")
+write_plink(G_demo, pref)
+fit_bed <- gselect(paste0(pref, ".bed"), y = y_demo, covariates = pop_pc,
+                   family = gaussian(), ic = "fdr", alpha = 0.05, ncores = 2L)
+list(engine = fit_bed$engine, selected = fit_bed$selected, bim = fit_bed$bim_selected)
+unlink(paste0(pref, c(".bed", ".bim", ".fam")))
+```

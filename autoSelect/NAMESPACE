@@ -12,6 +12,7 @@ export(confirm_thinning)
 export(gselect)
 export(gselect_formula)
 export(phylo_cov)
+export(read_plink)
 export(sandwich_inference)
 export(select_cox)
 export(select_dm)
@@ -27,6 +28,7 @@ export(selective_inference)
 export(sim_deconv)
 export(sim_select)
 export(validate_groups)
+export(write_plink)
 importFrom(Matrix,
   Matrix,
   colSums,

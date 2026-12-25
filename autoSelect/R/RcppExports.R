@@ -5,6 +5,22 @@ active_splicing_cpp <- function(X_dense_or_null, sp_p, sp_i, sp_x, n, p, Y, O, w
     .Call(`_autoSelect_active_splicing_cpp`, X_dense_or_null, sp_p, sp_i, sp_x, n, p, Y, O, wt, group_id, G, fid, lid, phi, theta, nonnegative, corr_type, rho, cl_sizes, unit_price, size_cost, max_groups, start_support, fixed_support, exact_enum, screen_width, pair_swaps, max_moves, max_irls, tol, ncores)
 }
 
+read_plink_bed_cpp <- function(bed_path, n, p, as_sparse, impute_mode) {
+    .Call(`_autoSelect_read_plink_bed_cpp`, bed_path, n, p, as_sparse, impute_mode)
+}
+
+write_plink_bed_cpp <- function(bed_path, Y_dense_or_null, sp_p, sp_i, sp_x, n, p) {
+    invisible(.Call(`_autoSelect_write_plink_bed_cpp`, bed_path, Y_dense_or_null, sp_p, sp_i, sp_x, n, p))
+}
+
+screen_plink_topk_cpp <- function(bed_path, n_bed, p, R_work, W_work, row_map, exclude_snps, nonnegative, top_k, ncores) {
+    .Call(`_autoSelect_screen_plink_topk_cpp`, bed_path, n_bed, p, R_work, W_work, row_map, exclude_snps, nonnegative, top_k, ncores)
+}
+
+extract_plink_cols_cpp <- function(bed_path, n_bed, p, cols_1based, keep_rows_0based, impute_mean) {
+    .Call(`_autoSelect_extract_plink_cols_cpp`, bed_path, n_bed, p, cols_1based, keep_rows_0based, impute_mean)
+}
+
 screen_dense_cpp <- function(X, R_work, W_work, group_id, G, nonnegative, grouped, col_h, ncores) {
     .Call(`_autoSelect_screen_dense_cpp`, X, R_work, W_work, group_id, G, nonnegative, grouped, col_h, ncores)
 }

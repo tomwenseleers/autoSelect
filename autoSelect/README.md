@@ -14,7 +14,7 @@ All models minimise a single scaled penalised-deviance objective targeting eithe
 
 | Scientific Workflow | Unified `autoSelect` Call |
 |---|---|
-| **Ultrahigh-dim. GWAS / QTL ($p \le 10^6$)** | `gselect(X, y, gaussian(), ic = "fdr", always = PCs)` |
+| **Ultrahigh-dim. & Direct 2-Bit PLINK `.bed` GWAS ($p \le 10^6$)** | `gselect("cohort.bed", y, covariates = pop$Q[, -1], ic = "fdr")` |
 | **Best Subset of Groups (LD blocks, pathways, factors)** | `gselect(X, y, family, group = blocks)` or `gselect_formula()` |
 | **GC/MS Multichannel Deconvolution ($10^4 \times 10^4 \times 550$)** | `gselect(X_sp, Y, poisson("identity"), nonnegative = TRUE)` |
 | **scRNA-seq Bulk Cell-Type Unmixing** | `gselect(Ref, Bulk, poisson("identity"), intercept = FALSE, nonnegative = TRUE)` |
@@ -51,6 +51,7 @@ Requires a C++17 compiler (OpenMP enabled automatically when available).
 ### 2. 25,000-SNP LD-Block GWAS & Single-Cell RNA-seq Bulk Cell-Type Deconvolution
 
 - **Quantitative & Case–Control GWAS ($p = 25{,}000$ diploid SNPs in 5,000 LD blocks):** `autoSelect` runs **30–38× faster** than 5-fold CV `glmnet` (**0.14 s vs. 5.25 s**), improves out-of-sample $R^2$ (**0.639 vs. 0.581**) and binary AUC (**0.735 vs. 0.726**), and recovers **12 / 12 causal LD blocks with 0 false blocks ($F_1 = 1.000$)** vs. 96 false LD blocks for LASSO ($F_1 = 0.200$).
+- **Direct 2-bit PLINK `.bed` multilocus GWAS (`2,500 individuals × 50,000 diploid SNPs`, zero dense expansion):** Passing a PLINK 1.9 `.bed` path directly to `gselect("cohort.bed", y, covariates = pop$Q[, -1], ic = "fdr")` streams packed 2-bit bytes in OpenMP without ever expanding the 125M-genotype matrix into RAM, resolving all **6 / 6 causal variants with 0 false positives ($F_1 = 1.000$)** under strong 5-population stratification in **0.86 s** (`read_plink()` / `write_plink()` included).
 - **scRNA-seq bulk deconvolution (500 markers × 14 cell types × 40 samples):** Recovers all 6 / 6 present cell types ($r = 0.9996$, RMSE $= 0.0031$) while setting all 8 absent correlated lineages to **exact zero** (eliminating the false leakage of unpenalised NNLS) and formally confirming all 6 types via Poisson count thinning.
 
 ![25,000-SNP LD-block GWAS and single-cell RNA-seq bulk cell-type deconvolution results](man/figures/fig2_gwas_and_scrna.png)
@@ -95,6 +96,9 @@ fit_gcms <- gselect(X_psf_sparse, Y_counts, family = poisson("identity"),
 ct <- confirm_thinning(X_psf_sparse, Y_counts, train_frac = 0.5,
                        family = poisson("identity"), intercept = FALSE,
                        nonnegative = TRUE, grouped = TRUE, control = "FWER")
+# 4. Direct 2-bit PLINK .bed multilocus GWAS (zero dense expansion, ancestry-adjusted!)
+# pop <- autoCluster::gcluster("cohort.bed", mode = "admixture")
+# fit_gwas <- gselect("cohort.bed", y = phenotype, covariates = pop$Q[, -1], ic = "fdr")
 ```
 
 ## Documentation & Preprint

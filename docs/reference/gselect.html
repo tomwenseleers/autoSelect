@@ -57,7 +57,7 @@ clustered and phylogenetic GEEs) in a single adaptive pass.</p>
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">gselect</span><span class="op">(</span></span>
 <span>  <span class="va">X</span>,</span>
-<span>  <span class="va">y</span>,</span>
+<span>  y <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  group <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  grouped <span class="op">=</span> <span class="cn">TRUE</span>,</span>
@@ -87,12 +87,13 @@ clustered and phylogenetic GEEs) in a single adaptive pass.</p>
 <span>  ncores <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  keep_data <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_irls <span class="op">=</span> <span class="fl">25L</span>,</span>
-<span>  tol <span class="op">=</span> <span class="fl">1e-07</span></span>
+<span>  tol <span class="op">=</span> <span class="fl">1e-07</span>,</span>
+<span>  covariates <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">auto_select</span><span class="op">(</span></span>
 <span>  <span class="va">X</span>,</span>
-<span>  <span class="va">y</span>,</span>
+<span>  y <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  family <span class="op">=</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">gaussian</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  group <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  grouped <span class="op">=</span> <span class="cn">TRUE</span>,</span>
@@ -122,7 +123,8 @@ clustered and phylogenetic GEEs) in a single adaptive pass.</p>
 <span>  ncores <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  keep_data <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  max_irls <span class="op">=</span> <span class="fl">25L</span>,</span>
-<span>  tol <span class="op">=</span> <span class="fl">1e-07</span></span>
+<span>  tol <span class="op">=</span> <span class="fl">1e-07</span>,</span>
+<span>  covariates <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -131,16 +133,20 @@ clustered and phylogenetic GEEs) in a single adaptive pass.</p>
 
 
 <dl><dt id="arg-x">X<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>Design matrix (<code>n x p</code>), either a dense numeric <code>matrix</code>
-or a sparse <code>Matrix::dgCMatrix</code>. Do not include a manual intercept
-column if <code>intercept = TRUE</code>.</p></dd>
+<dd><p>Design matrix (<code>n x p</code>), either a dense numeric <code>matrix</code>,
+a sparse <code>Matrix::dgCMatrix</code>, or a character path / prefix to a
+2-bit PLINK 1.9 binary genotype file (<code>.bed</code>/<code>.bim</code>/<code>.fam</code>;
+triggers zero-expansion out-of-core OpenMP 2-bit ISIS multilocus GWAS). Do
+not include a manual intercept column if <code>intercept = TRUE</code>.</p></dd>
 
 
 <dt id="arg-y">y<a class="anchor" aria-label="anchor" href="#arg-y"></a></dt>
 <dd><p>Response: numeric vector of length <code>n</code>, numeric matrix
 (<code>n x m</code>) for multichannel/multivariate outcomes, factor or count
 matrix for <code><a href="select_multinom.html">select_multinom()</a></code>, or <code>survival::Surv(time, status)</code>
-(or 2-column <code>cbind(time, status)</code>) for <code><a href="select_cox.html">select_cox()</a></code>.</p></dd>
+(or 2-column <code>cbind(time, status)</code>) for <code><a href="select_cox.html">select_cox()</a></code>.
+May be <code>NULL</code> when <code>X</code> is a PLINK <code>.bed</code> path with a
+phenotype in column 6 of the <code>.fam</code> file.</p></dd>
 
 
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
@@ -301,6 +307,13 @@ object for <code><a href="selective_inference.html">selective_inference</a></cod
 
 <dt id="arg-tol">tol<a class="anchor" aria-label="anchor" href="#arg-tol"></a></dt>
 <dd><p>Relative convergence tolerance (default <code>1e-7</code>).</p></dd>
+
+
+<dt id="arg-covariates">covariates<a class="anchor" aria-label="anchor" href="#arg-covariates"></a></dt>
+<dd><p>Optional <code>n x q</code> numeric matrix/data frame of
+unpenalised adjustment covariates (e.g., ancestry proportions \(Q\) from
+<code>autoCluster::gcluster("cohort.bed", mode = "admixture")$Q</code>, principal
+components, age, or batch) forced into the model alongside the intercept.</p></dd>
 
 </dl></div>
     <div class="section level2">

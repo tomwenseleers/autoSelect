@@ -74,8 +74,8 @@
 </tr></thead>
 <tbody>
 <tr>
-<td><strong>Ultrahigh-dim. GWAS / QTL (<span class="math inline">p \le 10^6</span>)</strong></td>
-<td><code>gselect(X, y, gaussian(), ic = "fdr", always = PCs)</code></td>
+<td><strong>Ultrahigh-dim. &amp; Direct 2-Bit PLINK <code>.bed</code> GWAS (<span class="math inline">p \le 10^6</span>)</strong></td>
+<td><code>gselect("cohort.bed", y, covariates = pop$Q[, -1], ic = "fdr")</code></td>
 </tr>
 <tr>
 <td><strong>Best Subset of Groups (LD blocks, pathways, factors)</strong></td>
@@ -159,6 +159,8 @@
 <li>
 <strong>Quantitative &amp; Case–Control GWAS (<span class="math inline">p = 25{,}000</span> diploid SNPs in 5,000 LD blocks):</strong> <code>autoSelect</code> runs <strong>30–38× faster</strong> than 5-fold CV <code>glmnet</code> (<strong>0.14 s vs. 5.25 s</strong>), improves out-of-sample <span class="math inline">R^2</span> (<strong>0.639 vs. 0.581</strong>) and binary AUC (<strong>0.735 vs. 0.726</strong>), and recovers <strong>12 / 12 causal LD blocks with 0 false blocks (<span class="math inline">F_1 = 1.000</span>)</strong> vs. 96 false LD blocks for LASSO (<span class="math inline">F_1 = 0.200</span>).</li>
 <li>
+<strong>Direct 2-bit PLINK <code>.bed</code> multilocus GWAS (<code>2,500 individuals × 50,000 diploid SNPs</code>, zero dense expansion):</strong> Passing a PLINK 1.9 <code>.bed</code> path directly to <code>gselect("cohort.bed", y, covariates = pop$Q[, -1], ic = "fdr")</code> streams packed 2-bit bytes in OpenMP without ever expanding the 125M-genotype matrix into RAM, resolving all <strong>6 / 6 causal variants with 0 false positives (<span class="math inline">F_1 = 1.000</span>)</strong> under strong 5-population stratification in <strong>0.86 s</strong> (<code><a href="reference/read_plink.html">read_plink()</a></code> / <code><a href="reference/read_plink.html">write_plink()</a></code> included).</li>
+<li>
 <strong>scRNA-seq bulk deconvolution (500 markers × 14 cell types × 40 samples):</strong> Recovers all 6 / 6 present cell types (<span class="math inline">r = 0.9996</span>, RMSE <span class="math inline">= 0.0031</span>) while setting all 8 absent correlated lineages to <strong>exact zero</strong> (eliminating the false leakage of unpenalised NNLS) and formally confirming all 6 types via Poisson count thinning.</li>
 </ul>
 <div class="float">
@@ -214,7 +216,10 @@
 <span>                    intercept <span class="op">=</span> <span class="cn">FALSE</span>, nonnegative <span class="op">=</span> <span class="cn">TRUE</span>, grouped <span class="op">=</span> <span class="cn">TRUE</span>, ic <span class="op">=</span> <span class="st">"support"</span><span class="op">)</span></span>
 <span><span class="va">ct</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/confirm_thinning.html">confirm_thinning</a></span><span class="op">(</span><span class="va">X_psf_sparse</span>, <span class="va">Y_counts</span>, train_frac <span class="op">=</span> <span class="fl">0.5</span>,</span>
 <span>                       family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="st">"identity"</span><span class="op">)</span>, intercept <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>                       nonnegative <span class="op">=</span> <span class="cn">TRUE</span>, grouped <span class="op">=</span> <span class="cn">TRUE</span>, control <span class="op">=</span> <span class="st">"FWER"</span><span class="op">)</span></span></code></pre></div>
+<span>                       nonnegative <span class="op">=</span> <span class="cn">TRUE</span>, grouped <span class="op">=</span> <span class="cn">TRUE</span>, control <span class="op">=</span> <span class="st">"FWER"</span><span class="op">)</span></span>
+<span><span class="co"># 4. Direct 2-bit PLINK .bed multilocus GWAS (zero dense expansion, ancestry-adjusted!)</span></span>
+<span><span class="co"># pop &lt;- autoCluster::gcluster("cohort.bed", mode = "admixture")</span></span>
+<span><span class="co"># fit_gwas &lt;- gselect("cohort.bed", y = phenotype, covariates = pop$Q[, -1], ic = "fdr")</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="documentation--preprint">Documentation &amp; Preprint<a class="anchor" aria-label="anchor" href="#documentation--preprint"></a>
