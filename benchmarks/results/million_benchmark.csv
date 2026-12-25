@@ -1,0 +1,6 @@
+"method","seconds","TP","FP","FN","F1","MCC","beta_l2","beta_l2_shrunk"
+"autoSelect (prediction)",3.25,45,4,15,0.8257,0.8299,0.5795,0.5787
+"autoSelect (support)",4.46,42,0,18,0.8235,0.8367,0.5794,0.58
+"autoSelect (fdr)",4.75,45,0,15,0.8571,0.866,0.4743,0.4749
+"autoSelect (gic)",2.9,42,0,18,0.8235,0.8367,0.5794,0.58
+"L0glm (GIC + ISIS)",1.89,42,0,18,0.8235,0.8367,0.5794,NA

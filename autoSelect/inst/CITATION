@@ -1,0 +1,8 @@
+bibentry(
+  bibtype = "Manual",
+  title   = "autoSelect: Unified Best Subset and Best Subset of Groups Selection for GLMs, GLS, and GEE with Selective and Universal Inference",
+  author  = person("Tom", "Wenseleers"),
+  year    = "2026",
+  note    = paste("R package version", meta$Version),
+  url     = "https://tomwenseleers.github.io/autoSelect/"
+)

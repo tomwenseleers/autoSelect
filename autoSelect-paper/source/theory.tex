@@ -1,0 +1,167 @@
+\section{Minimax Predictive Risk and Kraft Coding Calibration}
+\label{app:risk}
+
+This appendix establishes the risk and boundary properties of the \code{ic = "prediction"} penalty \eqref{eq:pen_pred} on the scaled deviance scale.
+
+\begin{proposition}[Exact Mallows $C_p$ Limit and Minimax Subset Complexity]
+\label{prop:pred_risk}
+Consider a signed Gaussian linear model $Y = X\beta^\star + \varepsilon$ with $\varepsilon \sim \mathcal{N}(0, \phi I_n)$, known $\phi > 0$, orthogonalised candidate groups of equal size $r_g \equiv r$, and penalty
+\[
+  \mathcal{P}_{\mathrm{P}}(S) = 2 r |S| + 2 \log\binom{G}{|S|} + \ind_{\{r > 1\}} \sum_{k=1}^{|S|} \sqrt{2 r \log(G / k)}.
+\]
+\begin{enumerate}
+  \item \textbf{Full-model limit:} At $s = |S| = G$, $\log\binom{G}{G} = 0$, so $\mathcal{P}_{\mathrm{P}}(S)$ equals $2 r G$ for $r=1$ (exact Mallows' $C_p$ / AIC) and adds only the sub-leading $O(G\sqrt{r})$ cross-term for $r > 1$.
+  \item \textbf{Oracle prediction risk bound:} Let $\widehat S = \arg\min_{S} \{ \|Y - P_S Y\|_2^2 / \phi + \mathcal{P}_{\mathrm{P}}(S) \}$. By the Birg\'e--Massart Gaussian model-selection theorem \citep{birge2001} applied with Kraft weights $L_S = \log\binom{G}{|S|} + \log(G + 1)$, there exist universal constants $C_1, C_2 > 0$ such that
+  \[
+    \frac{1}{\phi}\,\E\|X\widehat\beta_{\widehat S} - X\beta^\star\|_2^2 \;\le\; C_1 \inf_{S \subseteq \{1,\dots,G\}} \left\{ \frac{1}{\phi}\|(I - P_S) X\beta^\star\|_2^2 + r |S| + |S|\log\!\left(\frac{e G}{\max(1, |S|)}\right) \right\} + C_2,
+  \]
+  achieving the minimax-optimal prediction rate $s \big(r + \log(e G / s)\big)$ simultaneously over all sparsity levels $s \in \{0, \dots, G\}$ without tuning parameters.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+For any candidate model $S$ of size $s = |S|$ and dimension $D_S = r s$, let $Z_S = \|P_S \varepsilon\|_2^2 / \phi \sim \chi^2_{D_S}$. By the Laurent--Massart exponential inequality \citep{laurent2000}, for any $x_S > 0$,
+\[
+  \Prob\!\left(Z_S \ge D_S + 2\sqrt{D_S x_S} + 2 x_S\right) \;\le\; e^{-x_S}.
+\]
+Choosing $x_S = \log\binom{G}{s} + \log(G+1) + u$ satisfies the Kraft inequality $\sum_{s=0}^G \sum_{|S|=s} e^{-x_S} = e^{-u} \sum_{s=0}^G \binom{G}{s}\binom{G}{s}^{-1}(G+1)^{-1} = e^{-u}$. By Stirling's bound $\log\binom{G}{s} \le s \log(eG/s)$ and concavity of $t \mapsto \sqrt{t}$, the cross-term satisfies
+\[
+  2\sqrt{r s \log\binom{G}{s}} \;\le\; 2\sqrt{r s \sum_{k=1}^s \log(G/k) + r s^2} \;\le\; r s + \sum_{k=1}^s \sqrt{2 r \log(G/k)} + 2\log\binom{G}{s}
+\]
+up to universal constant factors (for $r=1$, $2\sqrt{s \log\binom{G}{s}} \le s + \log\binom{G}{s}$ directly by AM--GM, so the base $2s + 2\log\binom{G}{s}$ strictly dominates $s + 2\sqrt{s x_S} + 2 x_S$ for all $s \ge 1$). Integrating the resulting union bound over $u > 0$ via Theorem~2 of \citet{birge2001} yields the stated oracle inequality. For $s = G$, $\binom{G}{G} = 1$ gives $\log\binom{G}{G} = 0$, recovering the Mallows $C_p$ penalty $2 r G$ identically when $r = 1$.
+\end{proof}
+
+\begin{proposition}[Finite-Sample Studentized Adjustment]
+\label{prop:student_pred}
+When $\phi$ is unknown and estimated by $\widehat\phi = \|(I - P_X)Y\|_2^2 / \nu$ with $\nu = n - p_{\mathrm{full}} > 2$ independent residual degrees of freedom, $\E[1 / \widehat\phi] = \frac{\nu}{\nu - 2} \phi^{-1}$ because $\nu \widehat\phi / \phi \sim \chi^2_\nu$. Scaling $\mathcal{P}_{\mathrm{P}}(S)$ by $c_\nu = \nu / (\nu - 2)$ exactly matches the inflated expectation of the Studentized empirical deviance gain $\E[\|P_S \varepsilon\|_2^2 / \widehat\phi] = \frac{\nu}{\nu - 2} D_S$.
+\end{proposition}
+
+\section{Nonnegative \texorpdfstring{$\bar\chi^2$}{chi-bar-squared} Cone Calibration, Studentized \texorpdfstring{$F$}{F}, and Hierarchical FDR}
+\label{app:cone}
+
+\begin{proposition}[Exact Nonnegative Half-Space $\bar\chi^2$ Moments and Tail Calibration]
+\label{prop:chibar}
+Let $Z = (Z_1, \dots, Z_r)^\top \sim \mathcal{N}(0, I_r)$ represent the standardised null score vector of an $r$-dimensional nonnegative group ($\beta_g \in \R_{\ge 0}^r$) with orthogonal columns (such as $m = r$ independent response channels for a single column $x_j$). Under $H_0: \beta_g = 0$, the exact constrained likelihood-ratio statistic is
+\[
+  T_r^+ \;=\; \min_{\beta \ge 0} \|Z - \beta\|_2^2_{\text{drop}} \;=\; \sum_{j=1}^r \max(0, Z_j)^2.
+\]
+Its exact distribution and first two moments are:
+\begin{enumerate}
+  \item For $r = 1$: $T_1^+ \sim \tfrac{1}{2}\delta_0 + \tfrac{1}{2}\chi^2_1$, so for any $p \in (0, 1/2)$, the exact upper $p$-quantile is $q_1^+(p) = F^{-1}_{\chi^2_1}(1 - 2p)$ (and $F^{-1}_{F_{1,\nu}}(1 - 2p)$ when Studentized by $\widehat\phi$ with $\nu$ residual d.f.).
+  \item For general $r \ge 1$: $\E[T_r^+] = \frac{r}{2}$ and $\Var(T_r^+) = \frac{5r}{4}$.
+  \item Matching exact mean and variance via a Gamma distribution $\mathrm{Gamma}(k, \theta)$ uniquely determines shape $k = \mu^2 / \sigma^2 = r / 5$ and scale $\theta = \sigma^2 / \mu = 5 / 2$, capturing both the exact halving of the effective dimension ($\mu = r/2$) and the exact right-skewness of the $\bar\chi^2_r$ sum across large $r$ (e.g.\ $r = 550$ mass channels).
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Since $Z_j$ is symmetric around $0$, let $U_j = \max(0, Z_j)^2 = \ind_{\{Z_j > 0\}} Z_j^2$. Then $\E[U_j] = \frac{1}{2}\E[Z_j^2] = \frac{1}{2}$, and $\E[U_j^2] = \frac{1}{2}\E[Z_j^4] = \frac{3}{2}$. Hence $\Var(U_j) = \frac{3}{2} - \left(\frac{1}{2}\right)^2 = \frac{5}{4}$. Independence across $j = 1, \dots, r$ yields $\E[T_r^+] = r/2$ and $\Var(T_r^+) = 5r/4$. For $W \sim \mathrm{Gamma}(k, \theta)$, $\E[W] = k\theta$ and $\Var(W) = k\theta^2$; solving $k\theta = r/2$ and $k\theta^2 = 5r/4$ gives $\theta = 5/2$ and $k = r/5$. For $r = 1$ and $t > 0$, $\Prob(T_1^+ > t) = \Prob(Z_1 > \sqrt{t}) = \tfrac{1}{2}\Prob(\chi^2_1 > t)$, so inverting at level $p < 1/2$ yields $F^{-1}_{\chi^2_1}(1 - 2p)$.
+\end{proof}
+
+\begin{proposition}[Global-Null FWER Control of \code{ic = "support"}]
+\label{prop:fwer}
+Under the global null $\beta^\star = 0$ in a Gaussian or whitened GLS model with group degrees of freedom $r_1, \dots, r_G$:
+\begin{enumerate}
+  \item If $\phi$ is known ($\nu = \infty$) and $\tau_g^{\mathrm{S}} = F^{-1}_{\chi^2_{r_g}}(1 - \alpha/G)$ (signed) or exact $\bar\chi^2$ tail at $\alpha/G$ (nonnegative with $r_g = 1$), then any single-group addition from the null model satisfies $\Prob(\widehat S \neq \emptyset) \le \sum_{g=1}^G \Prob(\Delta D_g / \phi > \tau_g^{\mathrm{S}}) = \sum_{g=1}^G (\alpha / G) = \alpha$.
+  \item If $\phi$ is unknown and estimated from the full-rank design ($p_{\mathrm{full}} < n$) with $\nu = n - p_{\mathrm{full}}$, using the exact Studentized $F$ penalty $\tau_g^{\mathrm{S}} = r_g F^{-1}_{F_{r_g, \nu}}(1 - \alpha / G)$ guarantees exact finite-sample global-null FWER $\le \alpha$ for single-step entry across arbitrary design correlations among candidate groups.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Under $H_0: \beta^\star = 0$, the exact deviance drop upon adding group $g$ to the null model is $\Delta D_g = \|P_{g|W} Y\|_2^2$, which satisfies $\Delta D_g / \phi \sim \chi^2_{r_g}$ (independent of $\widehat\phi \sim \frac{\phi}{\nu}\chi^2_\nu$ since $P_{g|W} \perp (I - P_X)$). Therefore $(\Delta D_g / r_g) / \widehat\phi \sim F_{r_g, \nu}$ marginally for every $g \in \{1,\dots,G\}$, regardless of collinearity between distinct groups $X_g$ and $X_{g'}$. Applying Boole's union bound over $g = 1, \dots, G$ yields $\Prob(\max_{g} \Delta D_g / \widehat\phi > \tau_g^{\mathrm{S}}) \le \sum_{g=1}^G \Prob(r_g F_{r_g,\nu} > \tau_g^{\mathrm{S}}) = \alpha$.
+\end{proof}
+
+\begin{proposition}[Exact Telescoping Equivalence of \code{ic = "fdr"} to ABDJ / SLOPE]
+\label{prop:fdr}
+When all candidate groups share equal degrees of freedom $r_g \equiv r$ and inflation $\widehat v_g \equiv v$, the additive-plus-cardinality representation \eqref{eq:pen_fdr} simplifies identically to
+\[
+  \mathcal{P}_{\mathrm{F}}(S) = \sum_{g \in S} \tau_g^{\mathrm{F}} + \psi^{\mathrm{F}}(|S|) = v \sum_{k=1}^{|S|} q_r\!\left(\frac{\alpha k}{G}\right),
+\]
+provided $q_r(\alpha |S| / G) \ge 0.05\, q_r(\alpha / G)$. Thus \code{ic = "fdr"} reproduces the exact hierarchical Benjamini--Hochberg complexity penalty of \citet{abramovich2006} and \citet{bogdan2015} while retaining $O(1)$ marginal add/drop/swap updates inside C++.
+\end{proposition}
+
+\section{GLS Whitening, REML Pagel's \texorpdfstring{$\lambda$}{lambda}, and GEE Sandwich Calibration}
+\label{app:corr}
+
+\begin{proposition}[Isometry of Cholesky GLS Whitening]
+\label{prop:gls}
+Let $Y = O + X B + E$ with $\mathrm{vec}(E_{\cdot k}) \sim \mathcal{N}(0, \phi_k V)$ and $V = L L^\top$ (lower-triangular Cholesky factor). Setting $\widetilde X = L^{-1} X$, $\widetilde Y = L^{-1} Y$, and $\widetilde O = L^{-1} O$, the exact GLS log-likelihood satisfies
+\[
+  -2\ell_{\mathrm{GLS}}(B; V, \phi) \;=\; \sum_{k=1}^m \frac{\|\widetilde Y_{\cdot k} - \widetilde O_{\cdot k} - \widetilde X B_{\cdot k}\|_2^2}{\phi_k} \;+\; m \log|V| \;+\; n \sum_{k=1}^m \log(2\pi \phi_k).
+\]
+Because $m \log|V|$ is independent of $(S, B)$ once $V$ is fixed (e.g.\ at the REML estimate $\widehat\lambda$), minimising the GLS penalised negative log-likelihood is \emph{algebraically identical} to running ordinary Gaussian \code{gselect()} on $(\widetilde X, \widetilde Y, \widetilde O)$, preserving exact normality of $\widetilde E_{\cdot k} \sim \mathcal{N}(0, \phi_k I_n)$, exact null FWER control (Proposition~\ref{prop:fwer}), and exact quadratic-ray selective conditioning (Theorem~\ref{thm:selective}).
+\end{proposition}
+
+\begin{proposition}[Satterthwaite Cluster Sandwich Inflation for GEE]
+\label{prop:gee}
+Consider $K$ independent clusters under a working-independence GLM score $U_g = \sum_{c=1}^K U_{c,g} = \sum_{c=1}^K \sum_{i\in c} x_{i,g} r_i$ with model Fisher information $I_g = \sum_{i=1}^n w_i x_{i,g} x_{i,g}^\top$ and true score covariance $\Sigma_g = \sum_{c=1}^K \mathrm{Cov}(U_{c,g})$. Under $H_{0,g}$, the working-independence score statistic $Q_g = U_g^\top I_g^{-1} U_g$ converges in distribution to a weighted sum of chi-squares $\sum_{j=1}^{r_g} \lambda_j \chi^2_{1,j}$ with mean $\mathrm{tr}(I_g^{-1}\Sigma_g)$. Replacing $\Sigma_g$ by the finite-sample corrected empirical cluster meat $\widehat\Sigma_g$ yields the Satterthwaite scaling factor $\widehat v_g = \max(1, \mathrm{tr}(\widehat\Sigma_g) / \mathrm{tr}(I_g))$ in \eqref{eq:gee_infl}, so that $Q_g / \widehat v_g$ matches the first moment $r_g$ of $\chi^2_{r_g}$ and prevents clustered pseudoreplication from violating FWER control.
+\end{proposition}
+
+\section{Proofs of Exact Finite-Sample Post-Selection Inference}
+\label{app:inference}
+
+\begin{theorem}[Exact Finite-Sample Validity of Split-Sample Universal E-Values]
+\label{thm:universal}
+Let $\widehat\theta_{\mathrm{tr}}$ and $\widehat S$ be determined solely from a training dataset $\mathcal{D}_{\mathrm{tr}}$ independent of validation data $\mathcal{D}_{\mathrm{val}}$. For any group $g \in \widehat S$ whose true parameter satisfies $\theta^\star \in \Theta_{0,g}$, let $E_g$ be defined by \eqref{eq:evalue}. Then:
+\begin{enumerate}
+  \item $\E_{\theta^\star}[E_g \mid \mathcal{D}_{\mathrm{tr}}] \le 1$, unconditionally and conditionally on $\mathcal{D}_{\mathrm{tr}}$.
+  \item For any $\mathcal{D}_{\mathrm{tr}}$-measurable nonnegative weights $w_g$ summing to $1$ over $g \in \widehat S$, rejecting $g$ whenever $w_g E_g \ge 1/\alpha$ (\code{control = "FWER"}) satisfies $\Prob(\exists g \in \widehat S \cap \mathcal{H}_0 : \text{reject } g) \le \alpha$ in exact finite samples.
+  \item Applying weighted e-BH to $e_g^{\mathrm{w}} = |\widehat S| w_g E_g$ (\code{control = "FDR"}) satisfies $\mathrm{FDR} \le \alpha$ in exact finite samples under arbitrary dependence across tested groups.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Conditionally on $\mathcal{D}_{\mathrm{tr}}$, $\widehat\theta_{\mathrm{tr}}$ is a fixed parameter value, and for any $\theta^\star \in \Theta_{0,g}$, $\sup_{\theta \in \Theta_{0,g}} L_{\mathrm{val}}(\theta) \ge L_{\mathrm{val}}(\theta^\star)$ pointwise. Hence
+\[
+  \E_{\theta^\star}[E_g \mid \mathcal{D}_{\mathrm{tr}}] \;=\; \int \frac{p_{\mathrm{val}}(y; \widehat\theta_{\mathrm{tr}})}{\sup_{\theta \in \Theta_{0,g}} p_{\mathrm{val}}(y; \theta)}\, p_{\mathrm{val}}(y; \theta^\star)\, d\nu(y) \;\le\; \int p_{\mathrm{val}}(y; \widehat\theta_{\mathrm{tr}})\, d\nu(y) \;=\; 1.
+\]
+For FWER, Markov's inequality and a union bound over $\mathcal{H}_0 \cap \widehat S$ give
+\[
+  \Prob\!\left(\exists g \in \widehat S \cap \mathcal{H}_0 : w_g E_g \ge \alpha^{-1} \,\middle|\, \mathcal{D}_{\mathrm{tr}}\right)
+  \;\le\; \sum_{g \in \widehat S \cap \mathcal{H}_0} \alpha w_g\, \E[E_g \mid \mathcal{D}_{\mathrm{tr}}] \;\le\; \alpha \sum_{g \in \widehat S} w_g \;=\; \alpha,
+\]
+and taking expectations over $\mathcal{D}_{\mathrm{tr}}$ preserves the bound. For weighted e-BH, let $R \ge 1$ be the number of rejections so that every rejected $g$ satisfies $|\widehat S| w_g E_g \ge |\widehat S| / (R \alpha)$, i.e.\ $\ind_{\{g \text{ rejected}\}} / R \le \alpha w_g E_g$. Summing over $g \in \widehat S \cap \mathcal{H}_0$ and taking conditional expectations yields $\E[\mathrm{FDP} \mid \mathcal{D}_{\mathrm{tr}}] \le \alpha \sum_{g \in \widehat S \cap \mathcal{H}_0} w_g \E[E_g \mid \mathcal{D}_{\mathrm{tr}}] \le \alpha$ \citep{wang2022ebh}.
+\end{proof}
+
+\begin{theorem}[Exact Conditional Quadratic-Ray Selective Inference]
+\label{thm:selective}
+Consider an enumerated signed Gaussian or whitened GLS fit $\widehat S(\widetilde Y) = \arg\min_{S \in \mathcal{M}} \{ \|\widetilde Y - P_S \widetilde Y\|_F^2 / \phi + \mathcal{P}(S) \}$ with observed selection $S_{\mathrm{obs}}$. Fix $g \in S_{\mathrm{obs}}$, let $Q_g$ be an orthonormal basis for the column space of $X_g$ orthogonalised against the nuisance columns ($X_{-g}$), and write $\widetilde Y = y_\perp + t_{\mathrm{obs}} u$ with $t_{\mathrm{obs}} = \|Q_g^\top \widetilde Y\|_F$ and $u = Q_g Q_g^\top \widetilde Y / t_{\mathrm{obs}}$.
+\begin{enumerate}
+  \item \textbf{Known dispersion $\phi$:} Under $H_{0,g}: Q_g^\top \E[\widetilde Y] = 0$, $t_{\mathrm{obs}}$ is independent of $(y_\perp, u)$ and satisfies $t_{\mathrm{obs}} / \sqrt{\phi} \sim \chi_{r_g}$ with $r_g = m\,\mathrm{ncol}(Q_g)$. For every $S_r \in \mathcal{M}$, the inequality $\Qobj(S_{\mathrm{obs}}, y_\perp + t u) \le \Qobj(S_r, y_\perp + t u)$ is strictly quadratic in $t$, so $\mathcal{R} = \{t \ge 0 : \widehat S(y_\perp + t u) = S_{\mathrm{obs}}\}$ is a finite union of intervals and $p_g^{\mathrm{sel}} \mid \{\widehat S(\widetilde Y) = S_{\mathrm{obs}}\} \sim \mathrm{Uniform}(0, 1)$.
+  \item \textbf{Unknown dispersion ($\nu = n - p_{\mathrm{full}} > 0$, $m = 1$):} Let $e_{\mathrm{full}} = (I - P_X)\widetilde Y$, $R_{\mathrm{tot}}^2 = t_{\mathrm{obs}}^2 + \|e_{\mathrm{full}}\|_2^2$, and $s_{\mathrm{obs}} = t_{\mathrm{obs}} / R_{\mathrm{tot}} \in [0, 1]$. Under $H_{0,g}$, $s_{\mathrm{obs}}^2$ is independent of $(y_{\mathrm{base}}, u, e_{\mathrm{full}} / \|e_{\mathrm{full}}\|_2, R_{\mathrm{tot}})$ and satisfies $s_{\mathrm{obs}}^2 \sim \mathrm{Beta}(r_g/2, \nu/2)$. Because $P_S e_{\mathrm{full}} = 0$ for every $S \in \mathcal{M}$ and $\widehat\phi(s) = (1 - s^2) R_{\mathrm{tot}}^2 / \nu$ is quadratic in $s$, every selection inequality remains strictly quadratic in $s$, and the truncated Beta tail yields exact $\mathrm{Uniform}(0,1)$ selective $p$-values conditionally on $\{\widehat S(\widetilde Y) = S_{\mathrm{obs}}\}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Under $H_{0,g}$, $Q_g^\top \widetilde Y \sim \mathcal{N}(0, \phi I_{r_g})$ is independent of $(I - Q_g Q_g^\top)\widetilde Y = y_\perp$. Converting the isotropic Gaussian $Q_g^\top \widetilde Y$ to polar coordinates $(t, u)$ separates radial norm $t / \sqrt{\phi} \sim \chi_{r_g}$ independently of unit direction $u$. Expanding $\|P_S(y_\perp + t u)\|_F^2 = t^2 \|P_S u\|_F^2 + 2 t \langle P_S u, P_S y_\perp \rangle + \|P_S y_\perp\|_F^2$ shows that every pairwise comparison $S_{\mathrm{obs}}$ versus $S_r$ is quadratic in $t$; hence the probability integral transform of $t_{\mathrm{obs}}$ under $\chi_{r_g}\big|_{\mathcal{R}}$ is $\mathrm{Uniform}(0,1)$ conditionally on $(y_\perp, u, \widehat S = S_{\mathrm{obs}})$ and therefore unconditionally on $\{\widehat S = S_{\mathrm{obs}}\}$.
+
+In the unknown-$\phi$ case, $t_{\mathrm{obs}}^2 / \phi \sim \chi^2_{r_g}$ and $\|e_{\mathrm{full}}\|_2^2 / \phi \sim \chi^2_\nu$ are independent and independent of $y_{\mathrm{base}} = (P_X - Q_g Q_g^\top)\widetilde Y$ and both unit directions. By standard Beta--Gamma independence, $s_{\mathrm{obs}}^2 = t_{\mathrm{obs}}^2 / (t_{\mathrm{obs}}^2 + \|e_{\mathrm{full}}\|_2^2) \sim \mathrm{Beta}(r_g/2, \nu/2)$ independently of $R_{\mathrm{tot}}$ and the directional vectors. Along the sphere $\widetilde Y(s) = y_{\mathrm{base}} + s R_{\mathrm{tot}} u + \sqrt{1 - s^2}\, R_{\mathrm{tot}}\, \hat e_{\mathrm{full}}$, orthogonality $P_S \hat e_{\mathrm{full}} = 0$ annihilates the square-root term inside every projection norm $\|P_S \widetilde Y(s)\|_2^2$, while $\widehat\phi(s) = (1 - s^2) R_{\mathrm{tot}}^2 / \nu$ is linear in $s^2$. Thus every selection inequality reduces to a pure quadratic in $s$, establishing exact uniformity of the truncated Beta $p$-value.
+\end{proof}
+
+\begin{theorem}[Data Fission and Multi-Thinning E-Value Pooling]
+\label{thm:thinning}
+\begin{enumerate}
+  \item \textbf{Gaussian data fission (\code{select\_fission()}):} If $Y \sim \mathcal{N}(\mu, \phi I_n)$ and $Z \sim \mathcal{N}(0, \phi I_n)$ independently, then
+  \[
+    Y_{\mathrm{tr}} = Y + \gamma Z \sim \mathcal{N}\!\big(\mu,\, \phi(1+\gamma^2) I_n\big), \qquad
+    Y_{\mathrm{val}} = Y - \gamma^{-1} Z \sim \mathcal{N}\!\big(\mu,\, \phi(1+\gamma^{-2}) I_n\big)
+  \]
+  are strictly independent, so Theorem~\ref{thm:universal} applies verbatim to universal validation on $Y_{\mathrm{val}}$.
+  \item \textbf{Poisson count thinning and pooling (\code{confirm\_thinning()}):} Let $Y_{ik} \sim \mathrm{Poisson}(\mu_{ik})$ independently across entries. For each split $b \in \{1,\dots,B\}$ with fraction $\rho_b \in (0, 1)$, drawing $Y_{\mathrm{tr}}^{(b)} \sim \mathrm{Binomial}(Y, \rho_b)$ yields independent $Y_{\mathrm{tr}}^{(b)} \sim \mathrm{Poisson}(\rho_b \mu)$ and $Y_{\mathrm{val}}^{(b)} = Y - Y_{\mathrm{tr}}^{(b)} \sim \mathrm{Poisson}((1-\rho_b)\mu)$. Let $\widehat S_b$ be selected on $Y_{\mathrm{tr}}^{(b)}$ and $E_{b,g}$ be the validation universal e-value on $Y_{\mathrm{val}}^{(b)}$ ($E_{b,g} = 0$ if $g \notin \widehat S_b$). Define the pooled e-value
+  \[
+    E_g^{\mathrm{pool}} \;=\; \frac{1}{B} \sum_{b=1}^B \frac{E_{b,g}}{\max(1, |\widehat S_b|)}.
+  \]
+  Then $\sum_{g \in \mathcal{H}_0} \E[E_g^{\mathrm{pool}}] \le 1$, guaranteeing exact finite-sample FWER control (rejecting $E_g^{\mathrm{pool}} \ge 1/\alpha$) and exact FDR control via e-BH across arbitrary dependence among the $B$ thinnings of the \emph{same} count matrix $Y$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For (1), $(Y_{\mathrm{tr}}, Y_{\mathrm{val}})$ is jointly Gaussian with $\mathrm{Cov}(Y_{\mathrm{tr}}, Y_{\mathrm{val}}) = \mathrm{Cov}(Y, Y) - \gamma \gamma^{-1} \mathrm{Cov}(Z, Z) = \phi I_n - \phi I_n = 0$, proving exact independence.
+
+For (2), for each individual split $b$, Poisson thinning independence implies $\E[E_{b,g} \mid Y_{\mathrm{tr}}^{(b)}] \le 1$ for every $g \in \widehat S_b \cap \mathcal{H}_0$ by Theorem~\ref{thm:universal}. Hence
+\[
+  \sum_{g \in \mathcal{H}_0} \E\!\left[\frac{E_{b,g}}{\max(1, |\widehat S_b|)}\right]
+  \;=\; \E\!\left[\sum_{g \in \widehat S_b \cap \mathcal{H}_0} \frac{\E[E_{b,g} \mid Y_{\mathrm{tr}}^{(b)}]}{\max(1, |\widehat S_b|)}\right]
+  \;\le\; \E\!\left[\frac{|\widehat S_b \cap \mathcal{H}_0|}{\max(1, |\widehat S_b|)}\right] \;\le\; 1.
+\]
+By linearity of expectation (requiring \emph{no} independence across $b = 1,\dots,B$), averaging over $b = 1, \dots, B$ gives $\sum_{g \in \mathcal{H}_0} \E[E_g^{\mathrm{pool}}] \le 1$. Markov's inequality immediately establishes $\Prob(\exists g \in \mathcal{H}_0 : E_g^{\mathrm{pool}} \ge 1/\alpha) \le \alpha \sum_{g \in \mathcal{H}_0} \E[E_g^{\mathrm{pool}}] \le \alpha$, and applying e-BH to $\{E_g^{\mathrm{pool}}\}$ controls FDR at level $\alpha$ by \citet{wang2022ebh}.
+\end{proof}

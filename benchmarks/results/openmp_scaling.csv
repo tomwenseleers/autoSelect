@@ -1,0 +1,9 @@
+"kernel","threads","seconds","speedup"
+"Dense ISIS (800 x 250,000)",1,2.09,1
+"Dense ISIS (800 x 250,000)",2,1.75,1.19
+"Dense ISIS (800 x 250,000)",4,1.65,1.27
+"Dense ISIS (800 x 250,000)",8,1.48,1.41
+"Sparse Deconv (5k x 5k x 226)",1,15.21,1
+"Sparse Deconv (5k x 5k x 226)",2,9.62,1.58
+"Sparse Deconv (5k x 5k x 226)",4,6.53,2.33
+"Sparse Deconv (5k x 5k x 226)",8,5.53,2.75

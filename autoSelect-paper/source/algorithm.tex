@@ -1,0 +1,152 @@
+\section{Unified Complexity Penalties: Prediction, FWER, and FDR}
+\label{sec:penalties}
+
+A central weakness of classical subset selection is that model complexity penalties are often chosen ad hoc—AIC ($2r$) overfits drastically in high dimensions, BIC ($r \log n$) ignores the dimension $G$ of the candidate pool and fails when $G \gg n$, while cross-validation requires fitting hundreds of models and cannot control Type~I error. Following the information-theoretic perspective developed for factorisation rank selection in \pkg{autoGMF}, \pkg{autoGTF}, and \pkg{autoGRRR} \citep{wenseleers2026gmf,wenseleers2026grrr}, \auto\ evaluates every candidate support $S \subseteq \{1,\dots,G\}$ through a single decomposed penalised-deviance objective:
+\begin{equation}
+  \Qobj_\bullet(S, B) \;=\; \sum_{k=1}^m \frac{D_k\big(Y_{\cdot k},\, \widehat\mu_{\cdot k}(B)\big)}{\phi_k} \;+\; \underbrace{\sum_{g \in S} \tau_g \;+\; \psi(|S|)}_{\mathcal{P}_\bullet(S)},
+  \label{eq:objective}
+\end{equation}
+where $\tau_g \ge 0$ is the per-group base price (\code{unit\_price}) and $\psi(s)$ is an exact cardinality surcharge/discount table (\code{size\_cost}) indexed by support size $s = |S| \in \{0,\dots,s_{\max}\}$. Because $\mathcal{P}_\bullet(S)$ depends on $S$ solely through an additive group weight plus a function of cardinality $|S|$, marginal add, drop, and swap differences $\Delta \mathcal{P}_\bullet$ evaluate in $O(1)$ time inside C++.
+
+Let $r_g = d_g m_{\text{eff}}$ be the effective degrees of freedom of group $g$ ($m_{\text{eff}} = m$ for grouped EDFs, $m_{\text{eff}} = K-1$ for CLR multinomial, $m_{\text{eff}} = 1$ for univariate or ungrouped fits), let $\widehat v_g \ge 1$ be the GEE sandwich variance inflation factor ($\widehat v_g = 1$ for i.i.d.\ and whitened GLS models), and let $\nu$ denote the residual degrees of freedom used to estimate dispersion ($\nu = \infty$ when $\phi$ is known or high-dimensional asymptotic calibration applies; $\nu = n - p_{\text{full}}$ for full-rank small-$p$ Gaussian/GLS fits). All three flagship targets—implemented in \code{select\_penalty()}—derive directly from the null sampling distribution of the likelihood-ratio deviance drop $\Delta D_g / \phi$:
+
+\subsection{Target 1: Minimax Predictive Risk (\texorpdfstring{\code{ic = "prediction"}}{ic = "prediction"})}
+When the scientific goal is minimising expected out-of-sample Kullback--Leibler or mean-squared prediction error (e.g.\ polygenic risk scoring or tumour subtype classification), paying a strict Bonferroni price causes excessive false negatives and degrades predictive accuracy. Instead, \citet{foster1994}, \citet{birge2001}, and \citet{abramovich2006} showed that minimax-optimal predictive risk over $s$-sparse subsets of $G$ candidates requires paying twice the effective degrees of freedom plus the Kraft coding complexity $2 \log\binom{G}{s}$ of specifying which $s$ groups are active. Defining the effective cone dimension $r_{\text{eff},g} = \tfrac{1}{2} r_g$ if \code{nonnegative = TRUE} and $r_{\text{eff},g} = r_g$ otherwise, together with the finite-sample Studentized variance factor $c_\nu = \nu / (\nu - 2)$ (for $\nu > 2$, else $1$), \auto\ sets
+\begin{equation}
+  \tau_g^{\mathrm{P}} = 2\, r_{\text{eff},g}\, c_\nu\, \widehat v_g, \qquad
+  \psi^{\mathrm{P}}(s) = \left(2 \log\binom{G}{s} + \ind_{\{r_{\text{med}} > 1\}} \sum_{k=1}^{s} \sqrt{2\, r_{\text{med}} \log(G / k)}\right) c_\nu\, \widehat v_{\text{med}},
+  \label{eq:pen_pred}
+\end{equation}
+where $r_{\text{med}}$ and $\widehat v_{\text{med}}$ denote the medians of $r_{\text{eff},g}$ and $\widehat v_g$. Three properties make \eqref{eq:pen_pred} uniquely appealing (proved in Appendix~\ref{app:risk}):
+\begin{enumerate}
+  \item \emph{Exact classical limit:} When $s = G$ (no subset search), $\log\binom{G}{G} = 0$, so \eqref{eq:pen_pred} reduces identically to Mallows' $C_p$ / AIC ($2 r_{\text{eff},g}$).
+  \item \emph{Exact high-dimensional minimax rate:} For $r_g = 1$ and $s \ll G$, the marginal cost of the $s$-th predictor is $2 + 2\log\frac{G-s+1}{s} \approx 2\log(e G / s)$, matching the exact Foster--George / ABDJ minimax risk threshold \citep{abramovich2006}.
+  \item \emph{Group tail width:} For multichannel or multi-column groups ($r_g \gg 1$, such as $m = 550$ mass channels), the sub-exponential cross-term $\sqrt{2 r_{\text{med}} \log(G/k)}$ matches the Laurent--Massart upper deviation of $\chi^2_{r}$ variables \citep{laurent2000}.
+\end{enumerate}
+Because subset selection leaves active coefficients unshrunk (ideal for unbiased effect estimation), \auto\ also computes an optional closed-form James--Stein empirical-Bayes shrinkage factor $\widehat\kappa_k = \max(0, 1 - s_{\text{df}} / \mathrm{SS}_{\text{sig},k})$ accessible via \code{predict(fit, X\_new, shrink = TRUE)} for low signal-to-noise Gaussian prediction.
+
+\subsection{Target 2: Exact FWER Support Recovery (\texorpdfstring{\code{ic = "support"}}{ic = "support"})}
+When the scientific priority is avoiding false discoveries entirely—such as nominating causal SNPs, chemical compounds, or evolutionary drivers—\auto\ calibrates each group's inclusion price to the exact upper $\alpha / G$ null quantile $q_{r_g}(\alpha / G; \nu, \text{nn})$ of the scaled likelihood-ratio statistic under the global null, scaled by the cluster inflation factor:
+\begin{equation}
+  \tau_g^{\mathrm{S}} = q_{r_g}\!\left(\frac{\alpha}{G};\,\nu,\,\text{nonnegative}\right) \widehat v_g, \qquad \psi^{\mathrm{S}}(s) = 0.
+  \label{eq:pen_supp}
+\end{equation}
+Crucially, $q_{r}(p; \nu, \text{nn})$ adapts automatically to three regimes often neglected by asymptotic criteria:
+\begin{itemize}
+  \item \textbf{Signed, known dispersion ($\nu = \infty$):} Exact chi-square tail $q_r(p) = F^{-1}_{\chi^2_r}(1 - p)$.
+  \item \textbf{Signed, estimated dispersion ($\nu < \infty$):} Exact Studentized $F$ tail $q_r(p) = r\, F^{-1}_{F_{r,\nu}}(1 - p)$, preventing the severe small-sample Type~I error inflation documented when plug-in $\widehat\sigma^2$ is treated as known (verified in Section~\ref{sec:calibration}).
+  \item \textbf{Nonnegative half-space cone (\code{nonnegative = TRUE}):} Under $\beta_g \ge 0$, the null projection statistic follows a chi-bar-square ($\bar\chi^2$) distribution $\sum_{j=1}^r \max(0, Z_j)^2$ \citep{silvapulle2005}. For $r = 1$, half the probability mass sits at $0$, so the exact tail is $F^{-1}_{\chi^2_1}(1 - 2p)$ (or $F_{1,\nu}$ when $\nu < \infty$). For $r > 1$ (e.g.\ $m = 550$ mass channels), $\sum_{j=1}^r Z_{j,+}^2$ has exact mean $\mu = r/2$ and exact variance $\sigma^2 = 5r/4$, accurately matched across extreme tails by $\mathrm{Gamma}(\text{shape}=r/5, \text{scale}=5/2)$ (with Studentized $F/\chi^2$ multiplier when $\nu < \infty$; Appendix~\ref{app:cone}). Using naive signed $\chi^2_{550}$ instead of $\bar\chi^2_{550}$ over-penalises multichannel nonnegative peaks by nearly a factor of two!
+\end{itemize}
+
+\subsection{Target 3: Hierarchical FDR Control (\texorpdfstring{\code{ic = "fdr"}}{ic = "fdr"})}
+Between minimax prediction and strict family-wise Bonferroni control sits Benjamini--Hochberg false discovery rate (FDR) control. \citet{abramovich2006} and \citet{bogdan2015} proved that penalising the $k$-th ranked active feature by the declining Benjamini--Hochberg threshold $q_{r}(\alpha k / G)$ controls FDR while boosting power dramatically when $s > 1$ signals are present (as in our $p=10^6$, $s=60$ benchmark in Section~\ref{sec:million}). Remarkably, \auto\ encodes this exact sequential SLOPE/ABDJ hierarchy inside the identical additive-plus-cardinality form \eqref{eq:objective}:
+\begin{equation}
+  \tau_g^{\mathrm{F}} = q_{r_g}\!\left(\frac{\alpha}{G}\right) \widehat v_g, \qquad
+  \psi^{\mathrm{F}}(s) = \sum_{k=1}^{s} \max\!\left(-0.95\, q_{r_{\text{med}}}\!\left(\frac{\alpha}{G}\right),\; q_{r_{\text{med}}}\!\left(\frac{\alpha k}{G}\right) - q_{r_{\text{med}}}\!\left(\frac{\alpha}{G}\right)\right) \widehat v_{\text{med}}.
+  \label{eq:pen_fdr}
+\end{equation}
+Notice that when all groups share equal degrees of freedom $r_g \equiv r$, the base terms cancel telescopically so that $\mathcal{P}_{\mathrm{F}}(S) = \sum_{k=1}^{|S|} q_{r}(\alpha k / G)\, \widehat v$ \emph{identically}, while heterogeneous group sizes automatically preserve exact group-specific base costs plus shared rank savings. Classical criteria (\code{"gic"} following \citealp{fan2013} with nonnegative cone adjustment, \code{"bic"}, \code{"ebic"} following \citealp{chen2008}, \code{"aic"}, and user-supplied \code{"custom"}) are also supported within the exact same representation.
+
+\section{Fast C++17 / OpenMP Optimisation Architecture}
+\label{sec:algorithm}
+
+A frequent flaw of general-purpose variable selection packages is algorithmic sprawl—accumulating dozens of incompatible subcase solvers with differing convergence criteria. \auto\ avoids this entirely by routing \emph{every} problem through just \textbf{two} tightly scoped C++17/OpenMP kernels (Figure~\ref{fig:algorithm}), both minimising the exact same objective $\Qobj_\bullet(S, B)$ in \eqref{eq:objective}.
+
+\begin{figure}[t]
+  \centering
+  \resizebox{\textwidth}{!}{\input{diag_algorithm}}
+  \caption{\textbf{Lean two-kernel C++17/OpenMP architecture of \auto.} Path~A unifies all dense and general sparse GLMs, BSGS, multinomial, Cox, GLS/Phylogenetic GLS, and GEE problems via OpenMP $O(G)$ top-$k$ ISIS screening, active-set combinatorial splicing (or exact enumeration for small $G$), and iterative variance refinement. Path~B handles large sparse nonnegative identity-link deconvolution ($G > 200$, e.g.\ $10^4\times 10^4\times 550$ GC/MS) via lock-free channel-parallel coordinate updates and 15-pass neighbor-coupled peak alignment. Both paths feed directly into the harmonised post-selection inference layer.}
+  \label{fig:algorithm}
+\end{figure}
+
+\subsection{Path A: Unified ISIS Screening and Active-Set Combinatorial Splicing}
+\label{sec:pathA}
+
+Path~A solves every dense or general sparse problem across all eight likelihood families, GLS/PGLS, and GEE. Its design combines four synergistic ingredients (Algorithm~1):
+
+\begin{enumerate}
+  \item \textbf{Zero-copy OpenMP $O(G)$ top-$k$ Rao/Fisher screening (\code{src/screen.cpp}).}
+  Given the current linear predictor $\eta$ and working score residuals $R_{ik} = a_{ik} (Y_{ik} - \mu_{ik}) g'(\mu_{ik})^{-1} / (\phi_k \Vfunc(\mu_{ik}))$ and Fisher weights $W_{ik} = a_{ik} g'(\mu_{ik})^{-2} / (\phi_k \Vfunc(\mu_{ik}))$, each candidate group $g \notin S$ is scored in parallel by its exact 1-step Rao/Lagrange-multiplier deviance gain:
+  \begin{equation}
+    \mathcal{S}_g = \sum_{k=1}^m \sum_{j \in g} \frac{\big(\max_{\text{nn}}\langle x_{\cdot j}, R_{\cdot k}\rangle\big)^2}{\langle x_{\cdot j}^2, W_{\cdot k}\rangle + 10^{-12}},
+    \label{eq:rao}
+  \end{equation}
+  where $\max_{\text{nn}}(u) = \max(0, u)$ if \code{nonnegative = TRUE} and $u$ otherwise. For Gaussian identity models, column Fisher norms $\langle x_{\cdot j}^2, W \rangle$ are cached once on round~1. Rather than returning a length-$G$ vector to R and calling $O(G \log G)$ \code{order()}, \code{screen\_dense\_topk\_cpp} extracts the top-$k$ outside groups directly inside C++ using \code{std::nth\_element} in $O(G)$ time—reducing screening of $p = 1{,}000{,}000$ dense columns ($n = 1{,}000$) to $\approx 0.2$\,s.
+
+  \item \textbf{Exact active-set refits (\code{src/active\_solver.cpp}).}
+  For any candidate active set $S$, the active submatrix $X_S$ has at most $p_0 + \sum_{g\in S} d_g \ll p$ columns and is solved to machine precision via:
+  \begin{itemize}
+    \item Cholesky factorisation for signed Gaussian / whitened GLS;
+    \item exact Lawson--Hanson active-set NNLS \citep{lawson1995} for nonnegative Gaussian / IRLS subproblems;
+    \item safeguarded step-halving IRLS for Poisson, binomial, NB2, Gamma, inverse Gaussian, CLR multinomial, and $O(n)$ backward-pass Breslow Cox PH;
+    \item exact $O(n)$ Sherman--Morrison (exchangeable) and Thomas tridiagonal (AR1) working-correlation preconditioning for GEE.
+  \end{itemize}
+
+  \item \textbf{Combinatorial active-set splicing and exact enumeration.}
+  On the screened working pool (default size $k = \max(120, 4 s_{\max})$), \code{active\_splicing\_cpp} performs greedy forward additions guided by exact Rao scores, full backward pruning of any group whose removal lowers $\Qobj_\bullet$, 1-for-1 swaps replacing the weakest active groups with top outside candidates \citep{zhu2020}, and optional 2-group moves (simultaneous 2-add and 1-out-2-in swaps) that escape collinear suppressor traps where two positively correlated signals cancel marginally. Whenever $G \le 10$ (or \code{exact = TRUE}), \auto\ bypasses heuristics completely and evaluates all $\sum_{k=0}^{s_{\max}}\binom{G}{k}$ models exhaustively, guaranteeing global optimality and unlocking exact conditional selective inference (Section~\ref{sec:selective}).
+
+  \item \textbf{Iterative ISIS variance refinement.}
+  In ultrahigh-dimensional Gaussian problems ($p \gg n$) with unknown noise variance $\phi$, the pilot variance $\widehat\phi^{(0)} = \Var(Y)$ grossly overestimates the true noise variance $\sigma^2$, masking weaker true signals during round~1. \auto\ updates $\widehat\phi^{(t)} = \|Y - \widehat\eta^{(t)}\|_2^2 / \max(5, n - p_{\text{act}})$ on \emph{every} ISIS round and re-solves until $|\log(\widehat\phi^{(t)} / \widehat\phi^{(t-1)})| \le 0.03$ and the support stabilises with no outside group passing the Rao KKT screen.
+\end{enumerate}
+
+\begin{algbox}{1}{Unified ISIS + Active-Set Splicing (\code{gselect()}, Path A)}
+\textbf{Input:} $X \in \R^{n\times p}$ (dense or \code{dgCMatrix}), response $Y$, family, groups $1..G$, mandatory $W$, criterion $\bullet \in \{\text{\code{"prediction"}}, \text{\code{"support"}}, \text{\code{"fdr"}}, \dots\}$, optional \code{phylo}/\code{cov}/\code{cluster}.
+\begin{enumerate}\setlength{\itemsep}{1.5pt}
+  \item \textbf{Preprocess \& Whiten:} If GLS/Phylo-GLS, profile Pagel's $\widehat\lambda$ by REML (if needed), factor $V = L L^\top$, and replace $(X, Y, O) \leftarrow L^{-1}(X, Y, O)$. If GEE, order clusters, estimate $\widehat\rho$, and compute sandwich inflation $\widehat v_g$ \eqref{eq:gee_infl}. If NB2 with auto $\theta$, estimate $\widehat\theta_k$. Compute penalty $(\tau_g, \psi(s))$ via \code{select\_penalty()}.
+  \item \textbf{Small-$G$ Exact Mode:} If \code{exact = TRUE} (or $G \le 10$ and EDF), enumerate all subsets $S$ with $|S| \le s_{\max}$ and return $\arg\min_S \Qobj_\bullet(S, \widehat B_S)$.
+  \item \textbf{ISIS Outer Loop ($t = 1, \dots, T_{\max}$):}
+  \begin{enumerate}\setlength{\itemsep}{1pt}
+    \item Compute working score residuals $R$ and Fisher weights $W$ at current $\widehat\eta^{(t-1)}$ and $\widehat\phi^{(t-1)}$.
+    \item Call OpenMP \code{screen\_dense\_topk\_cpp} (or \code{screen\_sparse\_cpp}) to extract top-$k$ outside groups $C^{(t)}$ in $O(G)$ time; stop early if $\max_{g\in C^{(t)}} \mathcal{S}_g < 0.55 \min_{g\in C^{(t)}} \tau_g$ after $\widehat\phi$ has stabilised.
+    \item Form working pool $P^{(t)} = S^{(t-1)} \cup C^{(t)}$ and run C++ \code{active\_splicing\_cpp}: alternating Rao-guided forward addition, backward pruning, 1-for-1 swaps, and optional 2-group swaps until no move improves $\Qobj_\bullet$.
+    \item If Gaussian with unknown $\phi$, update $\widehat\phi^{(t)} = \mathrm{RSS} / \max(5, n - p_{\text{act}})$ and re-splice if $|\log(\widehat\phi^{(t)}/\widehat\phi^{(t-1)})| > 0.03$.
+    \item Break when $S^{(t)} = S^{(t-1)}$ (for $t \ge 2$).
+  \end{enumerate}
+  \item \textbf{Output:} Support $\widehat S$, sparse/dense $\widehat B$, fitted $\widehat\mu$ on original scale, shrinkage factor $\widehat\kappa$, and metadata.
+\end{enumerate}
+\end{algbox}
+
+\subsection{Path B: Lock-Free Sparse Nonnegative Multichannel Deconvolution}
+\label{sec:pathB}
+
+Mass spectrometry (GC/MS, LC/MS) and spectral unmixing pose a fundamentally different regime: $X \in \R_{\ge 0}^{n \times p}$ is a banded sparse point-spread-function (PSF) convolution matrix (\code{dgCMatrix}, e.g.\ $n = p = 10{,}000$, bandwidth $\approx 25$ scans, $\mathrm{nnz}(X) \approx 2.5\times 10^5$), $Y \in \mathbb{Z}_{\ge 0}^{n \times m}$ has $m = 226$ to $550$ mass channels, the true support contains $s \approx 1{,}000$ overlapping peaks (too large for dense Cholesky active-set refits!), adjacent dictionary columns have correlation $r > 0.95$, and the likelihood is identity-link Poisson (or Gaussian/NB2/Gamma) with $\beta_{j,k} \ge 0$.
+
+When \code{X} is a sparse \code{dgCMatrix}, \code{nonnegative = TRUE}, identity link is used, and $G > 200$, \code{gselect()} automatically dispatches to \code{sparse\_deconv\_cpp} (Algorithm~2), which optimises the \emph{exact same} objective $\Qobj_\bullet(S, B)$ in $O(\mathrm{nnz}(X)\cdot m)$ time per sweep:
+
+\begin{algbox}{2}{Lock-Free Channel-Parallel Sparse Deconvolution (\code{sparse\_deconv\_cpp}, Path B)}
+\textbf{Input:} Sparse PSF $X \in \R_{\ge 0}^{n\times p}$ (\code{dgCMatrix}), counts $Y \in \R_{\ge 0}^{n\times m}$, offset $O$, family $\in \{\text{Poisson, Gaussian, NB2, Gamma}\}$ with identity link, penalties $(\tau_j, \psi(s))$.
+\begin{enumerate}\setlength{\itemsep}{1.5pt}
+  \item \textbf{Unit-$L_1$ Sparse Pre-normalisation:} Scale each column $x_j$ by $c_j = \|x_j\|_1$ and cache non-zero row indices $(i, u_{ij})$ in CSC order.
+  \item \textbf{Matched-Filter Local-Maximum Batch Birth:} For every inactive column $j$, compute exact multichannel deviance drop $\Delta D_j$ in parallel across OpenMP channels using the closed-form matched-filter Poisson initialiser $\beta^{(0)}_{jk} = \sum_i u_{ij}\max(0, Y_{ik} - \mu_{0,ik}) / \sum_i u_{ij}^2$ followed by 3 damped 1-D exact Newton steps. Activate non-overlapping local maxima ($\Delta D_j > \Delta \mathcal{P}_j$) whose supports do not collide on core rows, then refine all active columns jointly via lock-free channel-parallel coordinate sweeps.
+  \item \textbf{15-Pass Neighbor-Coupled Peak-Shift Alignment:} Because adjacent PSF columns correlate at $r > 0.95$, greedy birth can place a peak $1$ scan off its true retention time when a neighboring peak overlaps. Sweep over active peaks $j \in S$ up to 15 passes: test shifting $j \to j \pm 1$ while \emph{jointly} re-optimising all active neighbors within $|j' - j| \le 5$ scans across all $m$ channels in parallel; commit any shift that strictly decreases total scaled deviance.
+  \item \textbf{Exact Deviance Backward Pruning \& Adjacent Peak Merge:} Drop any active peak whose exact multichannel deviance contribution falls below its marginal penalty $\Delta \mathcal{P}$, and test merging pairs of surviving peaks within $|\Delta j| \le 3$ scans onto their best single location whenever merging reduces $\Qobj_\bullet$.
+  \item \textbf{Output:} Rescaled sparse $\widehat B \in \R_{\ge 0}^{p\times m}$ (\code{dgCMatrix}), exact active peaks $\widehat S$, and exact scaled deviance.
+\end{enumerate}
+\end{algbox}
+
+The crucial algorithmic insight in Algorithm~2 is Step~3 (\emph{neighbor-coupled peak-shift alignment}). Testing a single peak shift $j \to j \pm 1$ while holding overlapping neighbors frozen fails whenever two true peaks sit 2--4 scans apart, leaving $\sim 25\%$ of peaks shifted by one scan. Jointly updating the tiny local window ($|j' - j| \le 5$ active peaks) during each shift test costs only microseconds per peak yet raises exact-scan recovery on $10{,}000\times 10{,}000\times 550$ GC/MS mixtures from $\sim 70\%$ to $>96\%$ with $<1.5\%$ false positives (Section~\ref{sec:deconv}).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Feature and algorithmic comparison of \auto\ against leading sparse regression R packages.} Symbols: $\checkmark$ native support; $\circ$ partial or requires manual wrapper/CV; -- not supported.}
+\label{tab:compare}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X ccccccc@{}}
+\toprule
+\textbf{Capability} & \textbf{\auto} & \pkg{L0glm} & \pkg{abess} & \pkg{L0Learn} & \pkg{glmnet} & \pkg{grpreg} & \pkg{ncvreg} \\
+\midrule
+Exact $L_0$ / BSGS objective & $\checkmark$ & $\circ$ (IRLS) & $\checkmark$ & $\checkmark$ & -- ($L_1$) & -- (MCP) & -- (MCP) \\
+CV-free Pred.\ / FWER / FDR targets & $\checkmark$ & $\circ$ (GIC) & $\circ$ (EBIC) & -- (CV) & -- (CV) & -- (CV) & -- (CV) \\
+8 GLM fam.\ + NB2 + CLR + Cox & $\checkmark$ & $\circ$ (4) & $\circ$ (4) & $\circ$ (2) & $\circ$ (5) & $\circ$ (3) & $\circ$ (3) \\
+Multichannel grouped / ungrouped & $\checkmark$ & $\checkmark$ & $\circ$ & -- & $\circ$ & -- & -- \\
+Nonnegativity + $\bar\chi^2$ cone & $\checkmark$ & $\circ$ & -- & -- & $\circ$ & -- & -- \\
+GLS \& Phylo-GLS (REML $\lambda$) & $\checkmark$ & -- & -- & -- & -- & -- & -- \\
+Clustered \& Phylo-GEE + sandwich & $\checkmark$ & -- & -- & -- & -- & -- & -- \\
+Dense $p = 10^6$ OpenMP ISIS ($<5$\,s) & $\checkmark$ & $\checkmark$ & $\circ$ & -- & -- & -- & -- \\
+Sparse $10^4\!\times\!10^4\!\times\!550$ deconv. & $\checkmark$ & $\checkmark$ & -- & -- & -- & -- & -- \\
+Universal / selective / fission / thinning & $\checkmark$ & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}

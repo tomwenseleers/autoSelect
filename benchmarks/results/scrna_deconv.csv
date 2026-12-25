@@ -1,0 +1,5 @@
+"method","seconds","TP","FP","F1","prop_r","prop_rmse"
+"autoSelect Nonneg. Poisson (grouped, support)",1.57,6,0,1,0.9996,0.0031
+"autoSelect Nonneg. Gaussian (grouped, support)",0.02,6,0,1,0.9995,0.0033
+"Dense NNLS (unpenalised, per sample)",0.03,6,0,1,0.9994,0.0037
+"autoSelect Poisson Thinning (FWER 5%)",1.56,6,0,1,NA,NA

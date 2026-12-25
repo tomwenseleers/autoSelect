@@ -1,0 +1,90 @@
+\section{Harmonised Post-Selection and Selective Inference}
+\label{sec:inference}
+
+Selecting a sparse subset $\widehat S$ and then computing ordinary Wald or likelihood-ratio $p$-values on the same dataset is statistically invalid: because the winning predictors were chosen specifically for having large empirical effects, naive $p$-values suffer severe "winner's curse" Type~I error inflation \citep{berk2013,taylor2015}. Yet no single post-selection inference procedure works for every scientific design: splitting observations randomly destroys peak continuity in a single GC/MS chromatogram; exact polyhedral/quadratic conditioning requires enumerating the selection event (feasible for small-$G$ comparative biology, infeasible at $p = 10^6$); and asymptotic Wald approximations break down under non-regular boundaries or clustered dependence.
+
+Following the universal-inference architecture adopted across \pkg{autoGMF}, \pkg{autoGTF}, and \pkg{autoGRRR}, \auto\ provides \textbf{four exact, complementary inference engines} plus cluster-robust sandwich inference, all sharing a single uniform user interface with \code{control = "FWER"} or \code{"FDR"} at level $\alpha$ (Table~\ref{tab:inference}).
+
+\subsection{Split-Sample Universal Likelihood-Ratio Inference (\texorpdfstring{\code{validate\_groups()}}{validate\_groups()})}
+\label{sec:universal}
+
+Whenever independent validation samples $(X_{\text{val}}, Y_{\text{val}})$ are available (e.g.\ via sample splitting in GWAS, clinical cohorts, or ecological surveys), \code{validate\_groups(fit, X\_val, y\_val)} computes exact finite-sample likelihood-ratio \emph{universal e-values} \citep{wasserman2020} for every selected group $g \in \widehat S$:
+\begin{equation}
+  E_g \;=\; \frac{L_{\text{val}}\big(\widehat\theta_{\text{tr}}\big)}{\sup_{\theta \in \Theta_{0,g}} L_{\text{val}}(\theta)} \;=\; \exp\!\left(\tfrac{1}{2}\Big[\inf_{\theta \in \Theta_{0,g}} D_{\text{val}}(\theta) / \phi - D_{\text{val}}(\widehat\theta_{\text{tr}}) / \phi\Big]\right).
+  \label{eq:evalue}
+\end{equation}
+Because $\widehat\theta_{\text{tr}}$ is frozen from the training data while the denominator maximises the validation likelihood over the composite null $\Theta_{0,g}$, Markov's inequality guarantees $\E_{H_{0,g}}[E_g] \le 1$ in \emph{exact finite samples}—with zero asymptotic approximations, zero regularity requirements, and complete validity under arbitrary post-selection conditioning, nonnegativity constraints, and misspecified active-set sizes (Theorem~\ref{thm:universal} in Appendix~\ref{app:inference}).
+
+\auto\ supports three nested null hypotheses $\Theta_{0,g}$:
+\begin{itemize}
+  \item \code{null = "subspace"} (default): profiles the validation MLE over all surviving active groups $\widehat S \setminus \{g\}$ plus mandatory terms $W$ (using exact QR projection for Gaussian/GLS—with unknown-variance profiling when $\phi$ was estimated—and compiled C++ fixed-support IRLS for all other families), testing the strict conditional null $H_{0,g}: \beta_g = 0$ with free nuisance amplitudes on all other selected predictors.
+  \item \code{null = "scale"}: keeps deleted linear predictors frozen but profiles unknown Gaussian residual variance.
+  \item \code{null = "fixed"}: evaluates the exact deleted frozen density $p_{-g}$. For large sparse multichannel matrices (such as $10{,}000\times 550$ GC/MS chromatograms), \code{validate\_groups()} exploits an $O(\mathrm{nnz}(X_g)\cdot m)$ local row-update path that touches only the $\sim 25$ non-zero rows affected by peak $g$ rather than recomputing the full $5.5\times 10^6$-entry matrix product—evaluating all $1{,}000$ peaks in seconds!
+\end{itemize}
+
+Given prior test weights $w_g > 0$ ($\sum_{g\in\widehat S} w_g = 1$, default uniform $1/|\widehat S|$), multiplicity control is exact under \emph{arbitrary} inter-test dependence:
+\begin{itemize}
+  \item \textbf{FWER (\code{control = "FWER"}):} weighted e-Bonferroni rejects when $w_g E_g \ge 1/\alpha$ (adjusted value $\min(1, 1/(w_g E_g))$).
+  \item \textbf{FDR (\code{control = "FDR"}):} weighted e-BH \citep{wang2022ebh} sorts $e_g^{\text{w}} = |\widehat S| w_g E_g$ and finds the largest $k$ with $e_{(k)}^{\text{w}} \ge |\widehat S| / (k \alpha)$, guaranteeing $\mathrm{FDR} \le \alpha$ without requiring independence or PRDS.
+\end{itemize}
+
+\subsection{Exact Conditional Quadratic-Ray Selective Inference (\texorpdfstring{\code{selective\_inference()}}{selective\_inference()})}
+\label{sec:selective}
+
+In small-sample comparative biology (such as the $n = 112$ \code{ape::carnivora} phylogeny in Section~\ref{sec:phylo}), splitting the dataset discards half the species and severely erodes power. For any enumerated signed Gaussian or GLS / Phylogenetic GLS fit (\code{exact = TRUE}, or automatic for $G \le 10$), \code{selective\_inference(fit)} uses 100\% of the data with zero sample splitting by conditioning on the \emph{exact} selection event $\{\widehat S(Y) = S_{\text{obs}}\}$ \citep{lee2016,tibshirani2016}.
+
+Working in whitened coordinates $\widetilde Y$ and orthogonalising group $g$ against the remaining nuisance predictors ($X_{-g}$ within either \code{target = "selected"} or \code{target = "full"}) produces an orthonormal basis $Q_g$ of dimension $r_g$. Decompose $\widetilde Y = y_\perp + t_{\text{obs}} u$, where $t_{\text{obs}} = \|Q_g^\top \widetilde Y\|_F \ge 0$ and $u = Q_g Q_g^\top \widetilde Y / t_{\text{obs}}$ is the unit direction. Perturbing $\widetilde Y(t) = y_\perp + t u$ along the ray $t \ge 0$ leaves all competing model scores $\|Q_r^\top \widetilde Y(t)\|_F^2$ strictly \emph{quadratic} in $t$. Consequently, the exact conditioning set
+\begin{equation}
+  \mathcal{R} \;=\; \Big\{ t \ge 0 \;:\; \Qobj_\bullet(S_{\text{obs}}, \widetilde Y(t)) \le \Qobj_\bullet(S_r, \widetilde Y(t)) \;\;\forall S_r \neq S_{\text{obs}} \Big\}
+  \label{eq:quadray}
+\end{equation}
+is a finite union of closed intervals computed in closed form via quadratic root intersection (\code{.trim\_ray()}). Under $H_{0,g}$, the exact conditional selective $p$-value is:
+\begin{itemize}
+  \item \textbf{Known dispersion $\phi$:} $t \mid \{t \in \mathcal{R}\} \sim \chi_{r_g} \big|_{\mathcal{R}}$, so $p_g^{\text{sel}} = \Prob(\chi_{r_g} \ge t_{\text{obs}},\, \chi_{r_g} \in \mathcal{R}) / \Prob(\chi_{r_g} \in \mathcal{R})$.
+  \item \textbf{Unknown dispersion ($\nu = n - p_{\text{full}} > 0$):} Conditioning additionally on total radius $R_{\text{tot}}^2 = t_{\text{obs}}^2 + \|e_{\text{full}}\|_2^2$ parameterises the ray by $s = t / R_{\text{tot}} \in [0, 1]$ with residual variance $\widehat\phi(s) = (1 - s^2) R_{\text{tot}}^2 / \nu$. Every comparison remains strictly quadratic in $s$, and under $H_{0,g}$, $s^2 \mid \{s \in \mathcal{R}\} \sim \mathrm{Beta}(r_g / 2,\, \nu / 2)\big|_{\mathcal{R}}$ (Theorem~\ref{thm:selective} in Appendix~\ref{app:inference}).
+\end{itemize}
+Exact log-survival arithmetic guarantees numerical stability even for extreme tails ($p < 10^{-16}$), followed by Holm (FWER) or Benjamini--Yekutieli (FDR) adjustment across the selected groups.
+
+\subsection{Arbitrary-Dimension Gaussian Data Fission (\texorpdfstring{\code{select\_fission()}}{select\_fission()})}
+\label{sec:fission}
+
+When $G$ is too large for exhaustive enumeration (e.g.\ $p = 10^4$ or $p = 10^6$) and no external validation cohort exists, \code{select\_fission(X, y, dispersion, gamma)} implements Gaussian data fission \citep{leiner2023,neufeld2024}: drawing $Z \sim \mathcal{N}(0, \phi I_n)$ and forming
+\begin{equation}
+  Y_{\text{tr}} = Y + \gamma Z, \qquad Y_{\text{val}} = Y - \gamma^{-1} Z,
+  \label{eq:fission}
+\end{equation}
+which are \emph{strictly independent} conditional on the true mean $\mu = X\beta$ (since $\mathrm{Cov}(Y_{\text{tr}}, Y_{\text{val}}) = \phi - \gamma\gamma^{-1}\phi = 0$) while preserving all $n$ design rows intact. \auto\ selects $\widehat S$ on $Y_{\text{tr}}$ with known variance $\phi_{\text{tr}} = \phi(1 + \gamma^2)$ and evaluates exact subspace universal e-values on $Y_{\text{val}}$ with $\phi_{\text{val}} = \phi(1 + \gamma^{-2})$. Setting $\gamma = 1$ splits Fisher information 50/50; smaller $\gamma$ allocates more signal to discovery and larger $\gamma$ allocates more power to confirmation.
+
+\subsection{Exact Poisson Count Thinning (\texorpdfstring{\code{confirm\_thinning()}}{confirm\_thinning()})}
+\label{sec:thinning}
+
+For single-sample count matrices—notably a $10{,}000 \times 550$ GC/MS chromatogram or a single-cell RNA-seq dataset where deleting rows destroys peak shapes or cell states—\code{confirm\_thinning(X, y, train\_frac)} exploits classical Poisson binomial thinning \citep{neufeld2024}: drawing $Y_{\text{tr}} \sim \mathrm{Binomial}(Y, \rho)$ and setting $Y_{\text{val}} = Y - Y_{\text{tr}}$. Because independent thinning of $Y_{ik} \sim \mathrm{Poisson}(\mu_{ik})$ produces strictly independent $Y_{\text{tr},ik} \sim \mathrm{Poisson}(\rho \mu_{ik})$ and $Y_{\text{val},ik} \sim \mathrm{Poisson}((1-\rho)\mu_{ik})$ on the \emph{exact same} design matrix $X$, \auto\ fits \code{gselect()} on $Y_{\text{tr}}$, rescales the frozen intensity estimates cleanly by $(1-\rho)/\rho$ (for identity link) or adds offset $\log((1-\rho)/\rho)$ (for log link), and runs fast $O(\mathrm{nnz})$ universal validation on $Y_{\text{val}}$. Moreover, passing a vector of thinning fractions \code{train\_frac = c(0.5, 0.5, ...)} pools per-split e-values via $E_g^{\text{pool}} = B^{-1} \sum_{b=1}^B (E_{b,g} / |\widehat S_b|)$, reducing Monte Carlo thinning variance while preserving exact finite-sample FWER/FDR validity (Theorem~\ref{thm:thinning} in Appendix~\ref{app:inference}).
+
+\subsection{Cluster-Robust Liang--Zeger Sandwich Wald (\texorpdfstring{\code{sandwich\_inference()}}{sandwich\_inference()})}
+\label{sec:sandwich}
+
+For clustered and phylogenetic GEE fits, \code{sandwich\_inference(fit)} computes the finite-sample corrected Liang--Zeger sandwich covariance matrix
+\begin{equation}
+  \widehat V_{\text{SW}} = \frac{K}{K-1}\frac{n-1}{n-k}\, H^{-1} \left(\sum_{c=1}^K U_c U_c^\top\right) H^{-1},
+  \label{eq:sandwich}
+\end{equation}
+where $H = X_A^\top W X_A$ is the model bread and $U_c = \sum_{i\in c} x_{i,A} r_i$ is the summed score vector for cluster $c$. This yields cluster-robust standard errors, $(1-\alpha)$ confidence intervals, and group-level Wald $\chi^2_{r_g}$ tests with Holm or Benjamini--Yekutieli multiplicity adjustment.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Harmonised post-selection inference suite in \auto.} All five functions share a uniform \code{control = "FWER" | "FDR"} interface and return standardised decision tables.}
+\label{tab:inference}
+\scriptsize
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.05cm} >{\raggedright\arraybackslash}p{2.35cm} >{\raggedright\arraybackslash}p{2.45cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Function} & \textbf{Best Use Case} & \textbf{Error Guarantee} & \textbf{Mechanism \& Requirements} \\
+\midrule
+\code{validate\_groups()} & External validation / sample split (any family) & Exact finite-sample FWER / FDR (any dep.) & Universal LRT e-values (\code{"subspace"}, \code{"scale"}, \code{"fixed"}); weighted e-Bonf.\ / e-BH; $O(\mathrm{nnz})$ sparse deletion \\
+\code{selective\_inference()} & Small-$G$ Gaussian / GLS / Phylo-GLS (100\% data) & Exact conditional FWER / FDR & Closed-form quadratic-ray intersection; truncated $\chi_{r_g}$ (known $\phi$) or $\mathrm{Beta}(r_g/2, \nu/2)$ (unknown $\phi$) \\
+\code{select\_fission()} & Single Gaussian / GLS dataset at any $p \gg n$ & Exact finite-sample FWER / FDR & Independent noisy split $Y \pm \gamma^{\pm 1} Z$; known variance $\phi$; universal e-values on $Y_{\text{val}}$ \\
+\code{confirm\_thinning()} & Single Poisson count matrix (GC/MS, scRNA) & Exact finite-sample FWER / FDR & Exact binomial count thinning $Y_{\text{tr}} \sim \mathrm{Bin}(Y, \rho)$; single or multi-split e-value pooling \\
+\code{sandwich\_inference()} & Clustered / Phylogenetic GEE effect CIs & Asymptotic cluster-robust Wald & Finite-sample corrected Liang--Zeger sandwich $\widehat V_{\text{SW}}$ with Holm / BY adjustment \\
+\bottomrule
+\end{tabularx}
+\end{table}

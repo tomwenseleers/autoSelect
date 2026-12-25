@@ -1,0 +1,7 @@
+"setup","method","seconds","TP","FP","FN","F1","MCC","TP_tol1","F1_tol1","spectral_r"
+"GC/MS 10k x 10k x 226 (1000 peaks)","autoSelect (support)",14.21,965,14,35,0.9752,0.9726,998,0.9985,0.9995
+"GC/MS 10k x 10k x 226 (1000 peaks)","autoSelect (prediction)",12.42,962,12,38,0.9747,0.972,998,0.9985,0.9993
+"GC/MS 10k x 10k x 226 (1000 peaks)","autoSelect (fdr)",14.47,966,16,34,0.9748,0.972,998,0.9985,0.9995
+"GC/MS 10k x 10k x 550 (1000 peaks)","autoSelect (support)",18.32,963,7,37,0.9777,0.9754,998,0.9985,0.9987
+"GC/MS 10k x 10k x 550 (1000 peaks)","autoSelect (prediction)",18.03,955,5,45,0.9745,0.972,995,0.9975,0.9986
+"GC/MS 10k x 10k x 550 (1000 peaks)","autoSelect Count-Thinning (FWER 5%)",24.04,945,8,55,0.9677,0.9646,NA,NA,NA

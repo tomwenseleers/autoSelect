@@ -1,0 +1,8 @@
+"trait","method","seconds","metric_name","metric","n_sel","block_TP","block_FP","block_F1"
+"Quantitative (h2=0.65)","autoSelect (prediction)",0.12,"Test R2",0.5906,16,12,4,0.8571
+"Quantitative (h2=0.65)","autoSelect (support)",0.14,"Test R2",0.6391,12,12,0,1
+"Quantitative (h2=0.65)","autoSelect (fdr)",0.17,"Test R2",0.6095,14,12,2,0.9231
+"Quantitative (h2=0.65)","glmnet LASSO (5-fold CV)",5.25,"Test R2",0.581,115,12,96,0.2
+"Case-Control (Binary)","autoSelect (prediction)",0.18,"Test AUC",0.7347,6,6,0,0.6667
+"Case-Control (Binary)","autoSelect (support)",0.22,"Test AUC",0.7347,6,6,0,0.6667
+"Case-Control (Binary)","glmnet Logistic (5-fold CV)",5.52,"Test AUC",0.726,110,11,93,0.1897

@@ -1,0 +1,4 @@
+"dataset","model","selected","extra","seconds"
+"vegan::mite (70 cores x 35 species)","Grouped NB2 + Spatial PCNM (always)","SubsDens, WatrCont, Substrate, Shrub, Topo","median theta=3.08",0.2
+"ape::carnivora (n=91 species, log GL)","Ordinary OLS Best Subset (exact)","log_FW, log_LS","R2=0.463",0
+"ape::carnivora (n=91 species, log GL)","Phylogenetic GLS (REML Pagel lambda + exact selective)","log_FW","lambda=0.492; selective confirmed: log_FW (p=7.25e-06)",0.02

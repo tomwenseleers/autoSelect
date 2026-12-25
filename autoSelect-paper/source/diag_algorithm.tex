@@ -1,0 +1,63 @@
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >=Stealth,
+  io/.style={rectangle, rounded corners=4pt, draw=ink, fill=ink!7, line width=0.9pt,
+             align=center, inner sep=4.5pt, text width=2.45cm},
+  dec/.style={diamond, aspect=2.0, draw=indigoink, fill=indigoink!8, line width=0.85pt,
+              align=center, inner sep=2pt, font=\sffamily\scriptsize\bfseries},
+  p1/.style={rectangle, rounded corners=3pt, draw=indigoink, fill=indigoink!5, line width=0.8pt,
+             align=center, inner sep=4pt, text width=3.1cm},
+  p2/.style={rectangle, rounded corners=3pt, draw=tealink, fill=tealink!6, line width=0.8pt,
+             align=center, inner sep=4pt, text width=3.1cm},
+  val/.style={rectangle, rounded corners=3pt, draw=coralink, fill=coralink!7, line width=0.85pt,
+              align=center, inner sep=4.5pt, text width=3.25cm}
+]
+\node[io] (in) {\textbf{Input Data}\\ $X$ dense/sparse\\ $Y$ ($n\times m$ / factor / \code{Surv})\\[-1pt]\scriptsize \code{group}, \code{always}, \code{phylo}, \code{cluster}};
+
+\node[dec, right=4.5mm of in] (chk) {Large sparse\\[-1pt]nonneg.\ ID\\[-1pt]deconv.?};
+
+% Upper Path A: Unified ISIS + Active-Set Splicing / Exact Enumeration
+\node[p1, above right=7mm and 11mm of chk] (a1) {\textbf{1.\;Whiten \& Screen}\\ \scriptsize GLS/Phylo-GLS $L^{-1}$ (REML $\lambda$);\\ OpenMP $O(G)$ top-$k$ Rao/Fisher\\ screening (1M vars in $0.2$\,s)};
+\node[p1, right=4.5mm of a1] (a2) {\textbf{2.\;Active-Set Refit}\\ \scriptsize Exact Cholesky / Lawson--Hanson\\ NNLS / safeguarded IRLS / GEE\\ $R(\rho)^{-1}$ / CLR / Breslow Cox};
+\node[p1, right=4.5mm of a2] (a3) {\textbf{3.\;Splicing / Exact}\\ \scriptsize Forward add, backward prune,\\ 1-for-1 \& 2-group swaps (or\\ exact enumeration for $G\le 10$)};
+
+\node[p1, below=5mm of a2, xshift=1.8cm, text width=6.6cm, draw=greenink, fill=greenink!6] (isis) {
+  \textbf{Iterative ISIS Outer Check \& Variance Refinement}\\
+  \scriptsize Update $\widehat\phi$ on active residuals; re-screen all $G$ columns; stop when no outside group can beat $\mathcal{Q}_\bullet$
+};
+
+% Lower Path B: Lock-Free Sparse Nonnegative Multichannel Deconvolution
+\node[p2, below right=8mm and 11mm of chk] (b1) {\textbf{1.\;Unit-$L_1$ Sparse View}\\ \scriptsize Stream \code{dgCMatrix} columns;\\ matched-filter local-max\\ non-overlapping batch birth};
+\node[p2, right=4.5mm of b1] (b2) {\textbf{2.\;Lock-Free OpenMP}\\ \scriptsize Channel-parallel 1-D exact\\ Newton / HALS across $m$\\ channels in $O(\mathrm{nnz}(X)\cdot m)$};
+\node[p2, right=4.5mm of b2] (b3) {\textbf{3.\;Align, Prune, Merge}\\ \scriptsize 15-pass neighbor-coupled shift\\ ($j\!\to\!j\pm 1$), exact deviance prune,\\ adjacent peak merge ($|\Delta j|\le 3$)};
+
+% Right Output & Harmonised Inference Box
+\node[val, right=5.5mm of a3, yshift=-2.15cm, minimum height=5.4cm] (out) {
+  \textbf{Selected Model}\\ \textbf{\& Predictions}\\[1pt]
+  \scriptsize $\widehat S, \widehat B$, \code{predict(shrink=TRUE)}\\
+  \scriptsize \code{plot()}, \code{coef()}, \code{summary()}\\[5pt]
+  \color{coralink}\rule{2.85cm}{0.5pt}\\[4pt]
+  \textbf{Harmonised Inference}\\
+  \scriptsize (FWER \& FDR Control)\\[2pt]
+  \scriptsize $\bullet$ \code{validate\_groups()}: Split-LRT\\[-1pt]
+  \scriptsize \quad universal e-values (Bonf./e-BH)\\[1pt]
+  \scriptsize $\bullet$ \code{selective\_inference()}: Exact\\[-1pt]
+  \scriptsize \quad quadratic-ray ($\chi$/Beta)\\[1pt]
+  \scriptsize $\bullet$ \code{select\_fission()}: Data fission\\[1pt]
+  \scriptsize $\bullet$ \code{confirm\_thinning()}: Poisson\\[-1pt]
+  \scriptsize \quad count thinning (single/pooled)\\[1pt]
+  \scriptsize $\bullet$ \code{sandwich\_inference()}: GEE Wald
+};
+
+\draw[->, line width=0.85pt, ink] (in) -- (chk);
+\draw[->, line width=0.8pt, indigoink] (chk.north) |- node[pos=0.68, above, font=\sffamily\tiny\bfseries] {No (Path A)} (a1.west);
+\draw[->, line width=0.8pt, tealink] (chk.south) |- node[pos=0.68, below, font=\sffamily\tiny\bfseries] {Yes (Path B)} (b1.west);
+\draw[->, line width=0.8pt, indigoink] (a1) -- (a2);
+\draw[->, line width=0.8pt, indigoink] (a2) -- (a3);
+\draw[->, line width=0.8pt, greenink] (a3.south) -- (a3.south |- isis.north);
+\draw[->, line width=0.8pt, greenink] (isis.west) -| node[pos=0.30, below, font=\sffamily\tiny\bfseries] {ISIS loop} (a1.south);
+\draw[->, line width=0.8pt, indigoink] (a3.east) -- ++(2.5mm,0) |- ([yshift=1.5cm]out.west);
+\draw[->, line width=0.8pt, tealink] (b1) -- (b2);
+\draw[->, line width=0.8pt, tealink] (b2) -- (b3);
+\draw[->, line width=0.8pt, tealink] (b3.east) -- ++(2.5mm,0) |- ([yshift=-1.5cm]out.west);
+\end{tikzpicture}

@@ -1,0 +1,140 @@
+\section{Introduction}
+\label{sec:intro}
+
+Sparse model selection lies at the heart of modern quantitative biology, biostatistics, chemometrics, ecology, and machine learning. Whether identifying causal single-nucleotide polymorphisms (SNPs) across a genome, deconvolving overlapping peaks in gas chromatography--mass spectrometry (GC/MS) chromatograms, estimating cell-type abundances from bulk RNA-sequencing profiles, selecting multi-gene survival signatures in oncology, linking species traits across a phylogenetic tree, or modelling clustered count outcomes in community ecology, practitioners face the same recurring statistical question: \emph{which variables—or structured groups of variables—genuinely drive the outcome, and how can we recover them rapidly with calibrated error control?}
+
+For three decades, convex $L_1$ regularisation (the LASSO; \citealp{tibshirani1996}) and its group extensions \citep{yuan2006,simon2013} have served as the default computational proxy for sparse regression. While fast and convex, $L_1$ penalties suffer from three well-documented statistical limitations that are especially acute in scientific applications:
+\begin{enumerate}
+  \item \emph{Shrinkage bias and false-positive inflation:} To keep the active set sparse, $L_1$ must shrink true large effects aggressively; when cross-validation chooses a smaller penalty to limit predictive bias, correlated noise variables flood the selected support unless the stringent irrepresentability condition holds \citep{zhao2006,su2017}.
+  \item \emph{Cross-validation grids are slow and misaligned:} Tuning a regularisation path across 50--100 grid points and 5--10 folds multiplies runtime by orders of magnitude—prohibitive at $p = 10^6$ or across $m = 550$ mass channels—and cross-validation targets out-of-sample prediction rather than family-wise error rate (FWER) or false discovery rate (FDR) support control \citep{meinshausen2006}.
+  \item \emph{Fragmented software across data modalities:} Real scientific datasets rarely fit a plain homoscedastic univariate Gaussian linear model. Practitioners routinely require count or survival likelihoods (Poisson, negative binomial, binomial, multinomial, Cox proportional hazards), multichannel responses sharing a common active support, nonnegativity constraints ($\beta \ge 0$), mandatory adjustment covariates (ancestry principal components, clinical stage, spatial trends), phylogenetic covariance (PGLS), or longitudinal/clustered dependence (GEE). Existing $L_0$ packages such as \pkg{L0Learn} \citep{hazimeh2020}, \pkg{abess} \citep{zhu2020}, or \pkg{L0glm} \citep{wenseleers2024l0glm} each cover only a narrow slice of these models and omit integrated post-selection inference.
+\end{enumerate}
+
+This paper introduces a single unified framework for \emph{best subset selection} (BSS) and \emph{best subset of groups selection} (BSGS), implemented in the lean, OpenMP-parallelised R/C++17 package \auto\ (\code{gselect()} / \code{auto\_select()}). Designed as the sparse-regression counterpart to the automatic matrix, tensor, and reduced-rank factorisation suite \pkg{autoGMF}, \pkg{autoGTF}, and \pkg{autoGRRR} \citep{wenseleers2026gmf,wenseleers2026gtf,wenseleers2026grrr}, \auto\ unifies seemingly disparate sparse regression models under \emph{one} Fisher-information and Kraft-coded penalised-deviance objective. Rather than asking the user to run a blind cross-validation grid, \auto\ lets the user declare their scientific objective directly:
+\begin{itemize}
+  \item \code{ic = "prediction"} for \emph{minimax predictive risk} (automatically interpolating Mallows' $C_p$ / AIC at full models and Foster--George / Birg\'e--Massart subset risk in high dimensions),
+  \item \code{ic = "support"} for \emph{FWER-calibrated support recovery} at nominal level $\alpha$ (with exact Studentized $F$, nonnegative $\bar\chi^2$ half-space cone, and GEE cluster sandwich calibration), or
+  \item \code{ic = "fdr"} for \emph{FDR-calibrated hierarchical support recovery} via the exact Abramovich--Benjamini--Donoho--Johnstone (ABDJ) / SLOPE sequential penalty \citep{abramovich2006,bogdan2015}.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \resizebox{\textwidth}{!}{\input{diag_unification}}
+  \caption{\textbf{Grand unification in \auto.} One Fisher-information and Kraft-coded penalised-deviance objective $\Qobj_\bullet(S, B)$ unifies six major statistical regression families—univariate/multichannel GLMs, best subset of groups, class-symmetric multinomial and Cox survival models, GLS/Phylogenetic GLS, clustered/phylogenetic GEE, and sparse nonnegative multichannel deconvolution—without requiring cross-validation grids.}
+  \label{fig:unification}
+\end{figure}
+
+\paragraph{Summary of Contributions.}
+Our work makes four methodological and computational contributions:
+\begin{enumerate}
+  \item \textbf{Broad statistical unification in a lean codebase.} Figure~\ref{fig:unification} and Table~\ref{tab:taxonomy} show how eleven distinct sparse-regression workflows reduce to a single call to \code{gselect()}. The entire compiled engine comprises just four focused C++17 files (\code{families.h}, \code{screen.cpp}, \code{active\_solver.cpp}, \code{sparse\_deconv.cpp}) and eight R modules.
+  \item \textbf{CV-free Fisher-information and Kraft-coded calibration.} We derive a unified additive-plus-cardinality penalty $\mathcal{P}_\bullet(S) = \sum_{g\in S}\tau_g + \psi(|S|)$ on the scaled deviance scale that automatically accounts for group degrees of freedom $r_g = d_g m_{\text{eff}}$, unknown residual dispersion ($\nu$ residual d.f.\ via Studentized $F$), nonnegative orthant constraints (exact $\bar\chi^2$ cone halving and moment-matched Gamma tails), and correlated cluster scores (Satterthwaite sandwich inflation).
+  \item \textbf{Two high-throughput C++17/OpenMP solvers spanning $p = 10^6$ dense and $10^4\times 10^4\times 550$ sparse deconvolution.} For dense and general sparse problems, a single-pass OpenMP $O(G)$ top-$k$ Iterative Sure Independence Screening (ISIS) loop feeds an active-set combinatorial splicing solver (with 1-for-1 and 2-group swaps, plus exact enumeration for small $G$), solving one-million-predictor Gaussian designs in under five seconds with higher $F_1$ than \pkg{L0glm}. For large sparse nonnegative identity-link deconvolution, a lock-free channel-parallel OpenMP solver with 15-pass neighbor-coupled peak-shift alignment resolves $1{,}000$ overlapping peaks across $10{,}000\times 550$ GC/MS matrices in seconds with $>96\%$ exact-scan and $99.8\%$ $\pm 1$-scan recovery.
+  \item \textbf{Harmonised post-selection and selective inference.} Recognising that variable selection invalidates standard post-hoc $p$-values \citep{berk2013,taylor2015}, \auto\ pairs selection with four exact, multiplicity-controlled (FWER and FDR) inference tools: split-sample universal e-values (\code{validate\_groups()}), exact conditional quadratic-ray selective inference (\code{selective\_inference()}), arbitrary-dimension Gaussian/GLS data fission (\code{select\_fission()}), and exact Poisson count thinning (\code{confirm\_thinning()}), alongside cluster-robust Liang--Zeger sandwich Wald tests (\code{sandwich\_inference()}).
+\end{enumerate}
+
+\paragraph{Paper Organisation and Reader Guide.}
+To keep the main text accessible to biostatisticians, bioinformaticians, ecologists, and evolutionary biologists while remaining completely rigorous for applied mathematicians and machine learning researchers, Table~\ref{tab:rosetta} provides a cross-disciplinary Rosetta Stone translating terminology across both communities, and all formal theorem proofs are placed in Appendices~\ref{app:risk}--\ref{app:inference}. Section~\ref{sec:model} defines the unified regression model. Section~\ref{sec:penalties} introduces the Fisher-information and Kraft-coded penalty system, and Section~\ref{sec:algorithm} details the two C++17/OpenMP optimisation kernels. Section~\ref{sec:inference} presents the four-pillar post-selection inference framework. Section~\ref{sec:experiments} reports large-scale stress benchmarks ($p=10^6$, $10^4\times 10^4\times 550$ deconvolution, OpenMP scaling, and 200-replicate FWER/FDR calibration), and Section~\ref{sec:applications} demonstrates six real and realistic scientific applications spanning GWAS, single-cell bulk deconvolution, oncology, community ecology, and comparative evolutionary biology. Section~\ref{sec:discussion} provides a practical user guide and discusses limitations and connections to the broader \pkg{auto}-suite.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Unification taxonomy in \auto.} Eleven classical sparse regression and deconvolution workflows expressed through a single call to \code{gselect()} (or its formula wrapper \code{gselect\_formula()}).}
+\label{tab:taxonomy}
+\scriptsize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.05cm} >{\raggedright\arraybackslash}p{3.65cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Classical Problem} & \textbf{Scientific Domain} & \textbf{Unified \auto\ Specification} \\
+\midrule
+Best subset selection (BSS) & Ultrahigh-dim.\ QTL / GWAS ($p \le 10^6$) & \code{gselect(X, y, gaussian(), ic = "fdr")} \\
+Best subset of groups (BSGS) & LD blocks, gene pathways, splines, factors & \code{gselect(X, y, family, group = blocks)} \\
+Confounded sparse regression & GWAS + ancestry PCs; clinical covariates & \code{gselect(X, y, always = c("PC1","PC2"))} \\
+Nonnegative sparse deconvolution & GC/MS ($10^4\!\times\!10^4\!\times\!550$ sparse PSF) & \code{gselect(X\_sp, Y, poisson("identity"), nonnegative=TRUE)} \\
+Bulk cell-type deconvolution & scRNA-seq reference unmixing ($m$ samples) & \code{gselect(Ref, Bulk, gaussian(), nonnegative=TRUE, grouped=FALSE)} \\
+Multi-class tumour panel & Molecular cancer subtypes (TCGA, SRBCT) & \code{gselect(X, subtype, select\_multinom(), ic="prediction")} \\
+Sparse survival signature & High-dim.\ oncology prognosis (Cox PH) & \code{gselect(X, Surv(time, status), select\_cox())} \\
+Overdispersed multi-species GLM & Ecological counts + spatial confounders & \code{gselect(X, Y\_sp, select\_nb(), always=XY, grouped=TRUE)} \\
+Phylogenetic GLS (PGLS) & Evolutionary trait correlations on a tree & \code{gselect(X, y, phylo=tree, phylo\_model="lambda")} \\
+Clustered / Longitudinal GEE & Repeated clinical measures / multi-site trials & \code{gselect(X, y, binomial(), cluster=id, corstr="exchangeable")} \\
+Phylogenetic GEE & Non-Gaussian traits across a phylogeny & \code{gselect(X, y, binomial(), phylo=tree, corstr="phylo")} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Cross-disciplinary Rosetta Stone.} Translating key concepts in \auto\ between biostatistics, bioinformatics, ecology/evolution, and machine learning / signal processing.}
+\label{tab:rosetta}
+\scriptsize
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{4.7cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{\auto\ Concept} & \textbf{Biostatistics / Bioinformatics / Ecology} & \textbf{Applied Math / ML / Signal Processing} \\
+\midrule
+Design matrix $X$, groups $g$ & Covariates, SNPs, genes, factor contrasts, pathways, PSF dictionary & Feature matrix, block-sparse dictionary atoms \\
+Scaled deviance $D/\phi$ & Twice negative log-likelihood / dispersion & Scaled Bregman divergence / empirical risk \\
+\code{ic = "prediction"} & Minimax prediction risk / generalised Mallows $C_p$ & Kraft-coded MDL / Birg\'e--Massart oracle penalty \\
+\code{ic = "support"} / \code{"fdr"} & FWER (Bonferroni) or FDR (Benjamini--Hochberg) variable discovery & Hard-thresholding / SLOPE $L_0$-support recovery \\
+Nonnegative $\bar\chi^2$ cone & Abundance/concentration constraints ($\beta \ge 0$) & Orthant-projected chi-bar-square null tail \\
+Cholesky whitening $L^{-1}$ & Phylogenetic GLS (Pagel's $\lambda$, Brownian, OU) & Mahalanobis pre-whitening of correlated noise \\
+GEE $R(\rho)^{-1}$ \& sandwich & Marginal repeated-measures / clade correlation & Clustered working precision \& Huber--White meat \\
+Active-set splicing & Stepwise add/drop/swap with exact refits & Coordinate-free combinatorial $L_0$ swapping (ABESS) \\
+Universal e-value / thinning & Split-sample / Poisson count-split confirmation & Anytime-valid betting score / data fission \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{The Unified Regression Model}
+\label{sec:model}
+
+Let $X \in \R^{n \times p}$ denote a design matrix—stored either as a dense numeric matrix or a compressed sparse column (\code{dgCMatrix}) object—and let $Y$ denote the response across $n$ observations. Partition the $p$ columns of $X$ (augmented with an optional unpenalised intercept) into a mandatory unpenalised block $W \in \R^{n \times p_0}$ (capturing the intercept and any user-specified \code{always} covariates, assigned group index $0$) and $G$ disjoint selectable predictor groups $X_1, \dots, X_G$ with block sizes $d_g = \mathrm{ncol}(X_g)$ ($\sum_{g=1}^G d_g = p_{\text{sel}}$). In ordinary best subset selection, $d_g = 1$ and $G = p_{\text{sel}}$; in best subset of groups selection (BSGS), multi-column blocks such as multi-level factor contrasts, B-spline bases, genetic linkage-disequilibrium (LD) blocks, or pathway modules share a single group label $g \in \{1,\dots,G\}$ and enter or exit the model jointly.
+
+For an $n \times m$ response matrix $Y = (Y_{ik})$ (with $m = 1$ for univariate outcomes and $m > 1$ for multichannel/multivariate responses), each outcome channel $k \in \{1,\dots,m\}$ has linear predictor
+\begin{equation}
+  \eta_{ik} = g_k(\mu_{ik}) = O_{ik} + w_i^\top \gamma_k + \sum_{g \in S} x_{i,g}^\top \beta_{g,k},
+  \label{eq:linpred}
+\end{equation}
+where $O_{ik}$ is a known offset (e.g.\ log library size in RNA-seq, log exposure time in Poisson counts, or a tiny positive baseline floor in identity-link deconvolution), $w_i \in \R^{p_0}$ collects mandatory adjustment covariates, $S \subseteq \{1,\dots,G\}$ is the active group support, and $\beta_{g,k} \in \R^{d_g}$ (or $\beta_{g,k} \in \R_{\ge 0}^{d_g}$ when \code{nonnegative = TRUE}) is the effect of group $g$ on channel $k$.
+
+\subsection{Supported Likelihoods and Deviances}
+\label{sec:families}
+
+\auto\ accommodates eight statistical likelihood families through a single compiled C++17 dispatch layer (\code{src/families.h}), measuring data fidelity on the common \emph{scaled deviance} scale $\sum_{k=1}^m D_k(Y_{\cdot k}, \mu_{\cdot k}) / \phi_k$:
+
+\begin{enumerate}
+  \item \textbf{Exponential dispersion families (EDFs).} Gaussian (identity/log), Poisson and quasi-Poisson (log/identity/sqrt), binomial and quasi-binomial (logit/probit/cloglog), Gamma (log/inverse/identity), and inverse Gaussian ($1/\mu^2$/log/identity), with optional observation weights $a_{ik} \ge 0$ (including binomial trial totals). Dispersion $\phi_k$ is fixed at $1$ for Poisson, binomial, and NB2 unless supplied, and estimated automatically for Gaussian, Gamma, inverse Gaussian, and quasi-likelihood models.
+  \item \textbf{Negative Binomial (NB2; \code{select\_nb()}).} Essential for overdispersed ecological abundance counts and RNA-seq expression with variance $\Var(Y_{ik}) = \mu_{ik} + \mu_{ik}^2 / \theta_k$. When \code{theta = NULL}, \auto\ automatically profiles the maximum-likelihood dispersion parameter $\widehat\theta_k$ per channel prior to selection.
+  \item \textbf{Class-symmetric Centred-Log-Ratio (CLR) Multinomial (\code{select\_multinom()}).} Given $K \ge 2$ classes (supplied as a factor or $n \times K$ count matrix), class probabilities follow $\pi_{ik} = \exp(\eta_{ik}) / \sum_{c=1}^K \exp(\eta_{ic})$ with explicit zero-sum centring $\sum_{k=1}^K \beta_{g,k} = 0$ on every predictor group. Unlike baseline-category parameterisations, CLR symmetry guarantees that group selection is strictly invariant to class relabelling, with effective group degrees of freedom $r_g = d_g (K - 1)$. To prevent infinite coefficients and uncalibrated probabilities under complete separation in small-$n$ genomics panels, \code{select\_multinom()} incorporates a gentle, scale-invariant Jeffreys/Gelman separation-guard ridge ($\lambda_{\text{sep}} = 0.5$ on the deviance scale by default; set \code{ridge = 0} for unpenalised MLE).
+  \item \textbf{Cox Proportional Hazards (\code{select\_cox()}).} For right-censored survival data \code{Surv(time, status)}, rows are sorted once in descending event time so that Breslow's partial log-likelihood, score vector, and diagonal Fisher curvature are evaluated in exact $O(n)$ time via a single forward cumulative risk-set pass and backward cumulative hazard pass, automatically omitting the unidentifiable intercept.
+\end{enumerate}
+
+For multichannel outcomes ($m > 1$), setting \code{grouped = TRUE} (default) enforces a \emph{shared} active support $S$ across all $m$ channels (effective degrees of freedom $r_g = d_g m$ for EDFs and $d_g (K-1)$ for multinomial), as required in GC/MS deconvolution where one chemical compound eluting at scan $j$ emits ions across hundreds of mass-to-charge ($m/z$) channels simultaneously, or in multi-species ecological community models where shared environmental gradients structure an assemblage. Setting \code{grouped = FALSE} performs fast independent best subset selection per response column (e.g.\ deconvolving cell-type fractions independently across $m$ bulk tumour biopsies).
+
+\subsection{Generalised Least Squares and Phylogenetic GLS}
+\label{sec:gls}
+
+In comparative evolutionary biology, spatial statistics, and genetic mixed models, observations are correlated with residual covariance $\mathrm{Cov}(y_{\cdot k}) = \phi_k V$, where $V \in \R^{n \times n}$ is symmetric positive definite (supplied directly via \code{cov}, as a precision matrix \code{prec} $= V^{-1}$, or derived from a phylogenetic tree \code{phylo} of class \code{ape::phylo}). Ignoring shared evolutionary ancestry induces severe pseudoreplication: two sister species inherit similar traits from a recent common ancestor, inflating ordinary least squares (OLS) $F$-statistics and producing high false-discovery rates \citep{felsenstein1985,freckleton2002}.
+
+Under Gaussian GLS, \auto\ constructs $V$ from \code{phylo} under Brownian motion ($V_{\text{BM}}$ from \code{ape::vcv}), Pagel's $\lambda$ scaling
+\begin{equation}
+  V(\lambda) = \lambda V_{\text{BM}} + (1 - \lambda)\,\mathrm{diag}(V_{\text{BM}}), \qquad \lambda \in [0, 1],
+  \label{eq:pagel}
+\end{equation}
+or Ornstein--Uhlenbeck decay $V_{ij}(\alpha) = \exp(-\alpha d_{ij})$ \citep{pagel1999,hansen1997}. When \code{phylo\_model = "lambda"} and \code{phylo\_param = NULL}, \auto\ profiles $\widehat\lambda$ automatically by exact Gaussian restricted maximum likelihood (REML) on the full design when $p \le 0.7n$ (preventing strong i.i.d.\ covariates from masking phylogenetic signal in null residuals) or on the mandatory baseline $W$ when $p > 0.7n$. Factoring $V = L L^\top$ (or $V^{-1} = U^\top U$) transforms the entire regression problem via exact Cholesky pre-whitening:
+\begin{equation}
+  \widetilde X = L^{-1} X, \qquad \widetilde Y = L^{-1} Y, \qquad \widetilde O = L^{-1} O.
+  \label{eq:whiten}
+\end{equation}
+In whitened coordinates, the residuals are strictly i.i.d.\ $\mathcal{N}(0, \phi_k I_n)$ and the GLS log-likelihood coincides identically with ordinary Gaussian deviance—meaning every penalty formula, combinatorial splicing move, and exact quadratic-ray selective inference proof transfers verbatim to Phylogenetic GLS without a single special-case approximation (Appendix~\ref{app:corr}).
+
+\subsection{Clustered and Phylogenetic Generalised Estimating Equations}
+\label{sec:gee}
+
+For correlated \emph{non-Gaussian} outcomes—such as longitudinal binary clinical visits, multi-site ecological surveys, or discrete traits evolving along a phylogeny—exact marginal likelihoods are generally intractable. \auto\ handles these via Generalised Estimating Equations (GEE; \citealp{liang1986,paradis2002}). Observations are partitioned into $K$ independent clusters (via \code{cluster}, or automatically into clade clusters from the phylogenetic cophenetic distance matrix when \code{phylo} is supplied with a non-Gaussian family). Within each cluster $c$ of size $n_c$, the iteratively reweighted least squares (IRLS) normal equations incorporate the working inverse correlation $R_c(\widehat\rho)^{-1}$ in closed $O(n_c)$ form—using exact Sherman--Morrison updates for exchangeable correlation and exact banded tridiagonal solves for AR(1) correlation—where $\widehat\rho$ is estimated by method of moments from standardised Pearson residuals.
+
+Crucially, even when the working correlation $R_c(\rho)$ is misspecified, naive independence deviance thresholds severely under-penalise clustered predictors because the true variance of the cluster-summed score exceeds the naive model Fisher information. To preserve FWER/FDR calibration under clustering, \auto\ computes per-group Satterthwaite sandwich variance inflation factors
+\begin{equation}
+  \widehat v_g = \max\!\left(1,\; \frac{\frac{K}{K-1}\frac{n}{n - p_{\text{pilot}}} \sum_{k=1}^m \sum_{c=1}^K \big\|\sum_{i\in c} x_{i,g} r_{ik}\big\|_2^2}{\sum_{k=1}^m \sum_{i=1}^n \|x_{i,g}\|_2^2\, w_{ik}}\right)
+  \label{eq:gee_infl}
+\end{equation}
+from full-model pilot scores (when $p < 0.7n$) and scales the group's penalty directly by $\widehat v_g$. As verified in Section~\ref{sec:calibration}, this reduces null FWER in clustered binomial GEEs from $>30\%$ (naive) right down to the nominal $5\%$ target.

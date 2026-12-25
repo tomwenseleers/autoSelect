@@ -1,0 +1,75 @@
+url: https://tomwenseleers.github.io/autoSelect/
+title: autoSelect
+llm-docs: false
+repo:
+  url:
+    home: https://github.com/tomwenseleers/autoSelect/
+    source: https://github.com/tomwenseleers/autoSelect/blob/main/autoSelect/
+    issue: https://github.com/tomwenseleers/autoSelect/issues
+    user: https://github.com/
+destination: ../docs
+home:
+  title: "autoSelect — Unified best subset and group selection for GLMs, GLS, and GEE"
+  description: >-
+    One lean, OpenMP-parallelised R/C++17 framework for best subset and best subset of groups selection across 8 GLM families, CLR multinomial, Cox survival, Phylogenetic GLS, clustered/phylogenetic GEE, 1M-variable dense ISIS, 10k x 10k x 550 nonnegative GC/MS deconvolution, and exact universal/selective inference.
+template:
+  bootstrap: 5
+  math-rendering: katex
+  theme: github-dark
+  bslib:
+    bg: "#fcfdfe"
+    fg: "#0f2537"
+    primary: "#00798c"
+    secondary: "#e6eff3"
+    base_font: "system-ui"
+    heading_font: "system-ui"
+    code_font: "Consolas"
+    border-radius: 0.55rem
+    navbar-bg: "#0b1d2e"
+    navbar-dark-color: "#e2f1f6"
+navbar:
+  bg: dark
+  type: dark
+  structure:
+    left: [intro, phylo, inference, benchmarks, reference, news]
+    right: [search, github]
+  components:
+    intro:
+      text: Get Started
+      href: articles/autoSelect.html
+    phylo:
+      text: Phylo & GEE
+      href: articles/phylo-and-gee.html
+    inference:
+      text: Inference
+      href: articles/inference.html
+    benchmarks:
+      text: Benchmarks
+      href: articles/benchmarks.html
+reference:
+- title: Core Unified Best Subset & Group Selection Engine
+  desc: Fit CV-free best subset and best subset of groups selection across univariate/multichannel GLMs, GLS/Phylogenetic GLS, clustered/phylogenetic GEEs, and sparse nonnegative deconvolution.
+  contents:
+  - gselect
+  - gselect_formula
+  - select_penalty
+  - select_nb
+  - select_multinom
+  - select_cox
+  - phylo_cov
+- title: Harmonised Post-Selection & Selective Inference
+  desc: Exact finite-sample FWER and FDR confirmation via split-sample universal e-values, exact quadratic-ray selective conditioning, Gaussian data fission, Poisson count thinning, and cluster-robust sandwich Wald tests.
+  contents:
+  - validate_groups
+  - selective_inference
+  - select_fission
+  - confirm_thinning
+  - sandwich_inference
+- title: S3 Methods & Simulation Helpers
+  desc: Extract coefficients, shrunk predictions, summaries, publication ggplot2 graphics, and benchmark datasets.
+  contents:
+  - coef.autoSelect
+  - predict.autoSelect
+  - plot.autoSelect
+  - sim_select
+  - sim_deconv

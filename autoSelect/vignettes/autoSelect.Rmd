@@ -1,0 +1,110 @@
+---
+title: "Get Started with autoSelect"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Get Started with autoSelect}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 150
+)
+```
+
+`autoSelect` unifies **best subset selection (BSS)** and **best subset of groups selection (BSGS)** across univariate and multichannel generalised linear models (GLMs), generalised least squares (GLS / Phylogenetic GLS), clustered and phylogenetic GEEs, and sparse nonnegative multichannel deconvolution inside one lean R/C++17 function: `gselect()` (aliased as `auto_select()`).
+
+All models optimise **one** Fisher-information and Kraft-coded penalised-deviance objective without requiring cross-validation grids:
+
+- `ic = "prediction"`: minimax predictive risk (generalised Mallows $C_p$ / Foster–George / Birgé–Massart Kraft complexity)
+- `ic = "support"`: FWER-calibrated support recovery at level `alpha = 0.05` (exact $\chi^2$, Studentized $F$, nonnegative $\bar\chi^2$ cone, and GEE sandwich inflation)
+- `ic = "fdr"`: hierarchical ABDJ / SLOPE Benjamini–Hochberg FDR control
+
+## 1. Univariate & High-Dimensional Best Subset Selection
+
+```{r univariate}
+library(autoSelect)
+
+sim <- sim_select(n = 300, p = 200, s = 6, family = gaussian(),
+                  rho = 0.4, signal = 0.8, seed = 42)
+
+fit_sup  <- gselect(sim$X, sim$y, ic = "support", ncores = 2)
+fit_fdr  <- gselect(sim$X, sim$y, ic = "fdr", ncores = 2)
+fit_pred <- gselect(sim$X, sim$y, ic = "prediction", ncores = 2)
+
+cat("True support :", paste(sim$active_groups, collapse = ", "), "\n")
+cat("ic='support' :", paste(fit_sup$selected, collapse = ", "), "\n")
+cat("ic='fdr'     :", paste(fit_fdr$selected, collapse = ", "), "\n")
+cat("ic='prediction':", paste(fit_pred$selected, collapse = ", "), "\n")
+```
+
+Inspect coefficients, summary statistics, and optional James–Stein shrunk predictions:
+
+```{r plot-uni}
+summary(fit_sup)
+plot(fit_sup)
+```
+
+## 2. Best Subset of Groups & Formula Interface (`gselect_formula()`)
+
+Multi-level factors, spline bases, pathways, and linkage-disequilibrium (LD) blocks enter or leave the model jointly via `group` or directly through `gselect_formula()`:
+
+```{r bsgs}
+set.seed(12)
+df <- data.frame(
+  age   = rnorm(250),
+  batch = factor(sample(c("A", "B", "C"), 250, replace = TRUE)),
+  diet  = factor(sample(c("Control", "HighFat", "Vegan"), 250, replace = TRUE)),
+  gene1 = rnorm(250),
+  gene2 = rnorm(250),
+  noise = factor(sample(c("L1", "L2", "L3", "L4"), 250, replace = TRUE))
+)
+df$y <- 1.0 + 0.5 * df$age + ifelse(df$diet == "HighFat", 1.2, 0) +
+        0.9 * df$gene1 + rnorm(250)
+
+# Force 'age' and 'batch' into the model unpenalised via always
+fit_fm <- gselect_formula(y ~ age + batch + diet + gene1 + gene2 + noise,
+                          data = df, always = c("age", "batch"),
+                          ic = "support", ncores = 2)
+fit_fm$selected
+```
+
+## 3. Nonnegative Multichannel Poisson Deconvolution (GC/MS & scRNA-seq)
+
+For sparse nonnegative identity-link Poisson deconvolution—such as resolving overlapping chromatographic peaks across hundreds of mass-to-charge channels—`gselect()` automatically engages its lock-free channel-parallel OpenMP solver with 15-pass neighbor-coupled peak-shift alignment and exact $\bar\chi^2$ half-space cone penalties:
+
+```{r deconv}
+dc <- sim_deconv(n = 300, p = 300, k = 15, m = 25, seed = 7)
+fit_dc <- gselect(dc$X, dc$Y, family = poisson("identity"),
+                  intercept = FALSE, nonnegative = TRUE, grouped = TRUE,
+                  ic = "support", ncores = 2)
+
+tp <- length(intersect(fit_dc$support, dc$active))
+fp <- length(setdiff(fit_dc$support, dc$active))
+cat(sprintf("Exact peak recovery: TP = %d / %d, FP = %d (%.3fs)\n",
+            tp, length(dc$active), fp, fit_dc$elapsed))
+plot(fit_dc)
+```
+
+## 4. Multinomial Tumour Classification & Cox Survival
+
+Class-symmetric centred-log-ratio (CLR) multinomial logistic regression (`select_multinom()`) and $O(n)$ Breslow Cox proportional hazards (`select_cox()`) share the exact same interface:
+
+```{r mult-cox}
+# 3-class CLR multinomial
+sm <- sim_select(n = 240, p = 60, s = 4, m = 3, family = select_multinom(), signal = 1.3, seed = 9)
+fm <- gselect(sm$X, sm$y, family = select_multinom(), ic = "support", ncores = 2)
+cat("Multinomial true:", paste(sm$active_groups, collapse = ", "),
+    "| selected:", paste(fm$selected, collapse = ", "), "\n")
+
+# Right-censored Cox survival
+sc <- sim_select(n = 250, p = 80, s = 4, family = select_cox(), signal = 0.85, seed = 11)
+fc <- gselect(sc$X, sc$y, family = select_cox(), ic = "support", ncores = 2)
+cat("Cox true        :", paste(sc$active_groups, collapse = ", "),
+    "| selected:", paste(fc$selected, collapse = ", "), "\n")
+```

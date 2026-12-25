@@ -1,0 +1,57 @@
+---
+title: "Large-Scale Benchmarks & High-Impact Applications"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Large-Scale Benchmarks & High-Impact Applications}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This article summarises the reproducible large-scale stress tests, multi-disciplinary applications, and 200-replicate calibration checks in `benchmarks/` (executed on an 8-core Windows workstation, R 4.5.0, GCC 14.2 `-O3 -fopenmp`).
+
+## 1. One-Million-Variable Dense Gaussian & $10{,}000 \times 10{,}000 \times 550$ GC/MS Deconvolution
+
+| Benchmark | Method | Time (s) | TP | FP | Exact $F_1$ | Extra Metric |
+|---|---|---:|---:|---:|---:|---|
+| Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `autoSelect (fdr)` | 4.75 | **45** | **0** | **0.857** | $\mathrm{MCC}=0.866$, $\|\hat\beta-\beta^\star\|_2=\mathbf{0.474}$ |
+| Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `autoSelect (prediction)` | 3.25 | 45 | 4 | 0.826 | $\mathrm{MCC}=0.830$, $\|\hat\beta-\beta^\star\|_2=0.579$ |
+| Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `autoSelect (support)` | 4.46 | 42 | **0** | 0.824 | $\mathrm{MCC}=0.837$, $\|\hat\beta-\beta^\star\|_2=0.579$ |
+| Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `L0glm (GIC + ISIS)` | 1.89 | 42 | **0** | 0.824 | $\mathrm{MCC}=0.837$, $\|\hat\beta-\beta^\star\|_2=0.579$ |
+| GC/MS $10^4 \times 10^4 \times 226$ ($s=1000$) | `autoSelect (support)` | 14.21 | 965 | 14 | 0.975 | $\pm 1$ scan $F_1 = 0.9985$, spec $r = 0.9995$ |
+| GC/MS $10^4 \times 10^4 \times 550$ ($s=1000$) | `autoSelect (support)` | 18.32 | **963** | 7 | **0.978** | $\pm 1$ scan $F_1 = 0.9985$, spec $r = 0.9987$ |
+| GC/MS $10^4 \times 10^4 \times 550$ ($s=1000$) | `confirm_thinning()` (FWER 5%) | 24.04 | 945 | 8 | 0.968 | Exact finite-sample FWER peak confirmation |
+
+![One-million-variable dense Gaussian ISIS, 10,000 x 10,000 x 550 GC/MS deconvolution, and OpenMP scaling](figures/fig1_million_and_deconv.png){width=100%}
+
+## 2. 25,000-SNP LD-Block GWAS & scRNA-seq Bulk Cell-Type Deconvolution
+
+| Application | Method | Time (s) | Predictive Metric | Active Features | Support Recovery |
+|---|---|---:|---|---:|---|
+| GWAS Quantitative ($h^2 = 0.65$) | `autoSelect (support)` | **0.14** | **$R^2 = 0.639$** | 12 | **12/12 LD blocks, 0 FP ($F_1 = 1.000$)** |
+| GWAS Quantitative ($h^2 = 0.65$) | `glmnet` LASSO (5-fold CV) | 5.25 | $R^2 = 0.581$ | 115 | 12/12 LD blocks, 96 FP ($F_1 = 0.200$) |
+| GWAS Case–Control (Binary) | `autoSelect (support)` | **0.22** | **AUC = 0.735** | 6 | **6/12 LD blocks, 0 FP ($F_1 = 0.667$)** |
+| GWAS Case–Control (Binary) | `glmnet` Logistic (5-fold CV) | 5.52 | AUC = 0.726 | 110 | 11/12 LD blocks, 93 FP ($F_1 = 0.190$) |
+| scRNA-seq Deconv (500 × 14 × 40) | `autoSelect` Nonneg. Poisson | 1.57 | **$r = 0.9996$, RMSE = 0.0031** | 6 | **6/6 types, 0 FP (exact 0 on absent types)** |
+| scRNA-seq Deconv (500 × 14 × 40) | Unpenalised Dense NNLS | 0.03 | $r = 0.9994$, RMSE = 0.0037 | 14 | Leaks up to ~0.9% onto absent lineages |
+
+![25,000-SNP LD-block GWAS and single-cell RNA-seq bulk cell-type deconvolution](figures/fig2_gwas_and_scrna.png){width=100%}
+
+## 3. Cancer Survival (`select_cox()`), Tumour Subtypes, Ecology & Phylogenetic GLS
+
+| Dataset | Method | Time (s) | Features | Primary Result |
+|---|---|---:|---:|---|
+| 2,000-Gene Cox PH Survival | `autoSelect Cox (support)` | **0.03** | **6** | **C-index = 0.846**, **6/6 TP, 0 FP ($F_1 = 1.000$)** |
+| 2,000-Gene Cox PH Survival | `glmnet Cox (5-fold CV)` | 110.03 | 54 | C-index = 0.846, 6/6 TP, 48 FP ($F_1 = 0.200$) |
+| Real TCGA Breast Subtypes | `autoSelect CLR (prediction)` | 0.22 | **5** | 80.0% test acc, LogLoss = 0.510 (9× sparser than LASSO) |
+| Real `vegan::mite` (70 × 35 spp.) | `autoSelect` Grouped NB2 + spatial `always` | 0.20 | 5 groups | Selects all 5 habitat gradients (median $\hat\theta = 3.08$) |
+| Real `ape::carnivora` ($n = 91$, log GL) | `autoSelect` PGLS (REML $\lambda = 0.492$) | 0.02 | 1 | Eliminates phylo-confounded litter size; confirms `log_FW` ($p_{\text{sel}} = 7.25 \times 10^{-6}$) |
+
+![2,000-gene Cox survival benchmark and real ape::carnivora Phylogenetic GLS with selective inference](figures/fig3_cancer_and_phylo.png){width=100%}
+
+## 4. 200-Replicate Type I Error, GEE Sandwich, and Selective Calibration
+
+![200-replicate empirical Type I error, GEE sandwich inflation, and post-selection inference calibration](figures/fig4_calibration_and_inference.png){width=100%}

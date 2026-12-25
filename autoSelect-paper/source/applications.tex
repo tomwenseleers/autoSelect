@@ -1,0 +1,104 @@
+\section{High-Impact Applications Across Genomics, Oncology, Ecology, and Evolution}
+\label{sec:applications}
+
+To demonstrate the breadth of \auto\ across scientific domains, we evaluate five realistic and real-data case studies: (1) 25,000-SNP linkage-disequilibrium GWAS, (2) single-cell RNA-seq bulk cell-type deconvolution, (3) real TCGA breast-cancer subtypes, SRBCT paediatric tumours, and 2,000-gene Cox survival, (4) real community ecology (\code{vegan::mite}) with spatial confounders, and (5) real evolutionary comparative biology (\code{ape::carnivora}) combining Phylogenetic GLS with exact conditional selective inference.
+
+\subsection{Predictive GWAS and LD-Block Recovery (\texorpdfstring{$p = 25{,}000$}{p = 25,000} Diploid SNPs)}
+\label{sec:gwas}
+
+Genome-wide association studies (GWAS) feature tens of thousands of correlated diploid genotypes ($G_{ij} \in \{0, 1, 2\}$) organised into linkage disequilibrium (LD) blocks. We simulate $n_{\text{train}} = 600$, $n_{\text{test}} = 300$ individuals across $p = 25{,}000$ SNPs partitioned into $5{,}000$ LD blocks ($5$ SNPs per block, within-block LD $r \approx 0.72$, MAF $\in [0.10, 0.45]$) with $12$ causal variants in distinct LD blocks driving both a quantitative trait ($h^2 = 0.65$) and a binary case--control liability trait. Table~\ref{tab:gwas} and Figure~\ref{fig:gwas_scrna}A benchmark \auto\ (single adaptive pass) against 5-fold cross-validated \pkg{glmnet} \citep{friedman2010}.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Predictive GWAS benchmark ($n_{\text{train}} = 600$, $n_{\text{test}} = 300$, $p = 25{,}000$ SNPs in $5{,}000$ LD blocks, $12$ causal blocks).} \auto\ achieves higher out-of-sample $R^2$ and AUC, 30--38$\times$ faster runtime, and near-zero false-positive LD blocks compared to 5-fold CV LASSO.}
+\label{tab:gwas}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Trait} & \textbf{Method} & \textbf{Time (s)} & \textbf{$R^2$ / AUC} & \textbf{$|\widehat S|$} & \textbf{Blk TP} & \textbf{Blk FP} & \textbf{Blk $F_1$} \\
+\midrule
+Quantitative & \auto\ (\code{support})    & \textbf{0.14} & \textbf{0.639} & 12 & \textbf{12} & \textbf{0}  & \textbf{1.000} \\
+($h^2 = 0.65$) & \auto\ (\code{fdr})      & 0.17 & 0.610 & 14 & 12 & 2  & 0.923 \\
+             & \auto\ (\code{prediction}) & 0.12 & 0.591 & 16 & 12 & 4  & 0.857 \\
+             & \pkg{glmnet} LASSO (5-fold CV) & 5.25 & 0.581 & 115 & 12 & 96 & 0.200 \\
+\midrule
+Case--Control & \auto\ (\code{prediction}) & \textbf{0.18} & \textbf{0.735} & 6 & 6 & \textbf{0} & \textbf{0.667} \\
+(Binary)     & \auto\ (\code{support})    & 0.22 & \textbf{0.735} & 6 & 6 & \textbf{0} & \textbf{0.667} \\
+             & \pkg{glmnet} Logistic (5-fold CV) & 5.52 & 0.726 & 110 & 11 & 93 & 0.190 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the quantitative trait, \auto\ (\code{ic = "support"}) runs in \textbf{0.14\,s} (\textbf{37.5$\times$ faster} than \pkg{glmnet}), identifies \textbf{all 12 / 12 causal LD blocks with zero false positives} ($F_1 = 1.000$), and boosts out-of-sample $R^2$ to \textbf{0.639} (close to the $0.65$ heritability ceiling!), whereas 5-fold CV LASSO drags in \textbf{96 false-positive LD blocks} ($|\widehat S| = 115$, $F_1 = 0.200$, $R^2 = 0.581$). On binary case--control GWAS, \auto\ runs \textbf{30$\times$ faster} (0.18\,s vs.\ 5.52\,s), achieves higher test AUC (\textbf{0.735} vs.\ $0.726$) with just 6 SNPs and \textbf{0 false LD blocks} ($F_1 = 0.667$ vs.\ $0.190$ for \pkg{glmnet}'s 93 false blocks).
+
+\subsection{Single-Cell RNA-seq Bulk Cell-Type Deconvolution}
+\label{sec:scrna}
+
+Bulk RNA-seq deconvolution estimates unknown cell-type abundances $W \in \R_{\ge 0}^{K \times m}$ from a single-cell reference signature matrix $S \in \R_{\ge 0}^{n_{\text{genes}} \times K}$ via $Y \approx S W$ \citep{newman2015}. Standard nonnegative least squares (NNLS) cannot enforce sparsity across correlated immune lineages (e.g.\ CD4/CD8 T-cell subsets, monocytes/macrophages), leaking spurious positive proportions onto absent cell types.
+
+We construct a realistic 500-gene $\times$ 14-cell-type immune/stromal reference with correlated T-cell, myeloid, and B-lineage modules, generating 40 heterogeneous bulk Poisson count profiles where only 6 of the 14 cell types are truly present ($\sim 5{,}000$--$25{,}000$ marker reads per sample). As shown in Figure~\ref{fig:gwas_scrna}B--C, \auto\ grouped nonnegative Poisson selection (\code{poisson("identity")}, \code{nonnegative = TRUE}, \code{grouped = TRUE}, \code{ic = "support"}) recovers all 6 / 6 present cell types with \textbf{0 false positives} ($F_1 = 1.000$) in 1.57\,s, achieving proportion correlation $r = 0.9996$ and lower RMSE ($0.0031$ vs.\ $0.0037$ for unpenalised per-sample NNLS). Critically, Figure~\ref{fig:gwas_scrna}C shows that unpenalised NNLS leaks up to $\approx 1.5\%$ spurious abundance onto absent correlated lineages (e.g.\ \code{CD4\_Mem}, \code{B\_Mem}, \code{Mono\_CD16}), whereas \auto\ sets every absent cell type to \emph{exact zero} across all 40 samples—and \code{confirm\_thinning(..., control = "FWER")} formally confirms all 6 present cell types with 0 false positives in 1.56\,s.
+
+\begin{figure}[t]
+  \centering
+  \fig[0.99]{fig2_gwas_and_scrna.pdf}
+  \caption{\textbf{Genomics applications.} \textbf{(A)} 25,000-SNP LD-block GWAS: \auto\ outperforms 5-fold CV \pkg{glmnet} on both $R^2$ / AUC and LD-block $F_1$ ($1.000$ vs.\ $0.200$ for QT; $0.667$ vs.\ $0.190$ for CC) while running 30--38$\times$ faster. \textbf{(B)} scRNA-seq bulk deconvolution (500 markers $\times$ 14 cell types $\times$ 40 samples): exact proportion recovery ($r = 0.9996$, RMSE $= 0.0031$, $F_1 = 1.000$). \textbf{(C)} Unpenalised NNLS leaks spurious weight onto all 8 absent correlated lineages, whereas \auto\ enforces exact zeros.}
+  \label{fig:gwas_scrna}
+\end{figure}
+
+\subsection{Cancer Biomarkers (TCGA, SRBCT) and 2,000-Gene Cox Survival}
+\label{sec:cancer}
+
+We next evaluate \auto\ across three oncology tasks (Table~\ref{tab:cancer} and Figure~\ref{fig:cancer_phylo}A): (i) real TCGA breast cancer 3-subtype mRNA classification (\code{mixOmics::breast.TCGA}, 150 train / 70 test $\times$ 200 mRNAs; \citealp{singh2019}), (ii) real SRBCT 4-class paediatric tumour classification (\code{mixOmics::srbct}, $63 \times 2{,}308$ genes, stratified 5-fold CV; \citealp{khan2001,rohart2017}), and (iii) high-dimensional right-censored Cox survival biomarker selection ($n_{\text{train}} = 400$, $n_{\text{test}} = 200$, $p = 2{,}000$ correlated genes, $s = 6$ true prognostic genes).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Oncology classification and survival benchmarks.} \auto\ dominates sparse 2,000-gene Cox survival (3,667$\times$ faster than \pkg{glmnet} CV with $F_1 = 1.000$ vs.\ $0.200$) and yields ultra-parsimonious 2--5 gene diagnostic panels on TCGA and SRBCT.}
+\label{tab:cancer}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrll@{}}
+\toprule
+\textbf{Dataset} & \textbf{Method} & \textbf{Time (s)} & \textbf{Genes} & \textbf{Primary} & \textbf{Secondary} \\
+\midrule
+Cox Survival & \auto\ Cox (\code{support}) & \textbf{0.03} & \textbf{6} & \textbf{C-idx = 0.846} & \textbf{$F_1 = 1.000$ (6 TP, 0 FP)} \\
+(400/200 $\times$ 2k) & \auto\ Cox (\code{prediction}) & 0.06 & \textbf{6} & \textbf{C-idx = 0.846} & \textbf{$F_1 = 1.000$ (6 TP, 0 FP)} \\
+ & \pkg{glmnet} Cox (5-fold CV) & 110.03 & 54 & C-idx = 0.846 & $F_1 = 0.200$ (6 TP, 48 FP) \\
+\midrule
+TCGA Subtypes & \auto\ CLR (\code{prediction}) & 0.22 & \textbf{5} & 80.0\% acc & LogLoss = 0.510 \\
+(150/70 $\times$ 200) & \auto\ CLR (\code{support}) & \textbf{0.17} & \textbf{4} & 75.7\% acc & LogLoss = 0.767 \\
+ & \pkg{glmnet} Multinom (5-fold) & 0.22 & 45 & \textbf{95.7\% acc} & \textbf{LogLoss = 0.165} \\
+\midrule
+SRBCT (5-fold) & \auto\ CLR (\code{prediction}) & \textbf{0.02} & \textbf{2.2} & 65.1\% CV acc & 4 classes \\
+(63 $\times$ 2,308) & \pkg{glmnet} Multinom (5-fold) & 0.27 & 35.4 & \textbf{98.6\% CV acc} & 4 classes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The contrast across these three oncology tasks is illuminating and scientifically honest:
+\begin{itemize}
+  \item On \textbf{2,000-gene Cox survival} (a truly sparse prognostic signature), \auto\ solves the problem in \textbf{0.03\,s}—an astonishing \textbf{3,667$\times$ faster} than 5-fold CV \pkg{glmnet} (110.03\,s)—matching the optimal test concordance ($\text{C-index} = 0.846$) while recovering \textbf{all 6 / 6 true prognostic genes with zero false positives} ($F_1 = 1.000$ vs.\ $0.200$ for LASSO's 48 false genes).
+  \item On \textbf{TCGA breast subtypes} and \textbf{SRBCT}, molecular tumour subtypes reflect broad, dense co-expression modules (e.g.\ PAM50 uses 50 genes). Here, \auto\ yields an ultra-parsimonious 4--5 gene signature on TCGA (80.0\% test accuracy with 9$\times$ fewer genes than \pkg{glmnet}'s 45 genes, and well-calibrated LogLoss $= 0.510$ thanks to the Jeffreys/Gelman separation-guard ridge), whereas when $n$ is tiny ($n_{\text{train}} = 50$ on SRBCT) and signal is genuinely polygenic, dense $L_1$/$L_2$ pooling (\pkg{glmnet}, 35.4 genes, 98.6\% CV acc) or reduced-rank discriminant analysis (\pkg{autoGRRR}; \citealp{wenseleers2026grrr}) naturally outperforms hard 2-gene $L_0$ selection.
+\end{itemize}
+
+\subsection{Community Ecology (\texorpdfstring{\code{vegan::mite}}{vegan::mite}) and Evolutionary Biology (\texorpdfstring{\code{ape::carnivora}}{ape::carnivora})}
+\label{sec:phylo}
+
+\paragraph{Multi-Species Ecological Counts with Spatial Confounders.}
+The classic \code{vegan::mite} dataset \citep{borcard1992} records abundances of $m = 35$ oribatid mite species across $n = 70$ peatland cores together with five environmental variables (substrate density, water content, a 7-level categorical substrate type, 3-level shrub cover, and 2-level microtopography) and four spatial PCNM eigenvectors. Using a single grouped negative-binomial call—\code{gselect(X, Y\_mite, family = select\_nb(), group = env\_grp, always = spatial\_pcnm, grouped = TRUE, ic = "support")}—\auto\ automatically estimates per-species NB2 dispersion (median $\widehat\theta = 3.08$), forces all four spatial eigenvectors into the model unpenalised, and tests each grouped habitat factor jointly across all 35 species in \textbf{0.20\,s}, selecting all five ecological niche gradients (\code{SubsDens}, \code{WatrCont}, \code{Substrate}, \code{Shrub}, \code{Topo}) above spatial structure.
+
+\paragraph{Phylogenetic GLS and Exact Selective Inference on \code{ape::carnivora}.}
+Finally, we analyse life-history evolution across $n = 91$ carnivore species with complete records in \code{ape::carnivora} \citep{gittleman1986,paradis2019}, modelling log gestation length (\code{log(GL)}) from five candidate allometric and reproductive traits: female body mass (\code{log\_FW}), species body mass (\code{log\_SW}), female brain mass (\code{log\_FB}), species brain mass (\code{log\_SB}), and litter size (\code{log\_LS}), with Grafen branch lengths on the taxonomic phylogeny \code{~SuperFamily/Family/Genus/Species}.
+
+\begin{figure}[t]
+  \centering
+  \fig[0.98]{fig3_cancer_and_phylo.pdf}
+  \caption{\textbf{Oncology survival and evolutionary comparative biology.} \textbf{(A)} High-dimensional 2,000-gene Cox PH survival: \auto\ runs 3,667$\times$ faster than 5-fold CV \pkg{glmnet} (0.03\,s vs.\ 110.0\,s) with exact support recovery ($F_1 = 1.000$ vs.\ $0.200$). \textbf{(B)} Real \code{ape::carnivora} ($n = 91$ species, log gestation length): ordinary OLS selects both female body mass and litter size ($\widehat\beta = -0.224$), yet both Phylogenetic GLS (REML Pagel's $\widehat\lambda = 0.492$) and exact conditional Beta-ray selective inference ($p_{\text{sel}} = 0.34$ under OLS) eliminate litter size as phylogenetic confounding, confirming \code{log\_FW} ($p_{\text{sel}} = 7.25 \times 10^{-6}$).}
+  \label{fig:cancer_phylo}
+\end{figure}
+
+Figure~\ref{fig:cancer_phylo}B reveals a striking double confirmation of why both phylogenetic whitening and selective inference matter in evolutionary biology:
+\begin{enumerate}
+  \item Under \textbf{ordinary OLS} (ignoring phylogeny), exact best subset selection (\code{ic = "support"}) selects \emph{two} predictors: female body mass (\code{log\_FW}, $\widehat\beta = +0.1255$) and litter size (\code{log\_LS}, $\widehat\beta = -0.2242$, $R^2 = 0.463$). Yet running exact conditional Beta-ray \code{selective\_inference()} already flags that \code{log\_LS} is \emph{not} selectively significant ($p_{\text{sel}} = 0.338$), whereas \code{log\_FW} is highly significant ($p_{\text{sel}} = 1.90 \times 10^{-8}$).
+  \item Under \textbf{Phylogenetic GLS} (\code{phylo = tree, phylo\_model = "lambda"}), \auto\ estimates substantial phylogenetic signal via exact REML ($\widehat\lambda = 0.492$) in 0.02\,s. Because litter size exhibits strong clade-level inertia (canids bear large litters while felids and ursids bear small litters), phylogenetic whitening removes \code{log\_LS} entirely from the selected model, retaining \emph{only} female body mass (\code{log\_FW}, $\widehat\beta = +0.1224$)—which is decisively confirmed by exact conditional Beta-ray \code{selective\_inference()} using 100\% of the 91 species ($F = 34.79$, exact selective $p = 7.25 \times 10^{-6}$).
+\end{enumerate}

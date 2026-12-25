@@ -1,0 +1,91 @@
+\documentclass[twoside,11pt]{article}
+
+\usepackage[preprint]{jmlr2e}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+
+\definecolor{ink}{HTML}{1B2A4A}
+\definecolor{tealink}{HTML}{0E7490}
+\definecolor{indigoink}{HTML}{3730A3}
+\definecolor{coralink}{HTML}{C2410C}
+\definecolor{greenink}{HTML}{15803D}
+\definecolor{amberink}{HTML}{B45309}
+\definecolor{slateink}{HTML}{475569}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=tealink,
+  citecolor=indigoink,
+  urlcolor=tealink
+}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\Vfunc}{\mathcal{V}}
+\newcommand{\Qobj}{\mathcal{Q}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\pkg}[1]{\textsf{#1}}
+\newcommand{\auto}{\pkg{autoSelect}}
+\newcommand{\fig}[2][0.96]{\includegraphics[width=#1\linewidth]{figures/#2}}
+
+\newenvironment{algbox}[2]{%
+  \par\medskip\noindent
+  \begin{center}
+  \begin{minipage}{0.97\linewidth}
+  \hrule height 1pt\smallskip
+  \noindent\textbf{Algorithm #1:\; #2}\par\smallskip\hrule height 0.4pt\smallskip
+  \small
+}{%
+  \smallskip\hrule height 1pt
+  \end{minipage}
+  \end{center}\medskip
+}
+
+\ShortHeadings{Unified Best Subset and Group Selection for GLMs, GLS, and GEE}{Wenseleers}
+\firstpageno{1}
+
+\begin{document}
+
+\title{A Unified Framework for Best Subset and Best Subset of Groups Selection Across Generalised Linear, GLS, and GEE Models with Selective and Universal Inference}
+
+\author{\name Tom Wenseleers \email tom.wenseleers@kuleuven.be \\
+        \addr Laboratory of Socioecology and Social Evolution, Department of Biology\\
+        KU Leuven, Naamsestraat 59, 3000 Leuven, Belgium}
+
+\editor{Draft Preprint}
+
+\maketitle
+
+\begin{abstract}%
+Best subset selection and best subset of groups selection directly trade off log-likelihood against model cardinality, avoiding the coefficient shrinkage bias and irrepresentability failures of convex $L_1$ penalties. Yet existing sparse-regression implementations remain fragmented across univariate Gaussian/logistic solvers, incompatible multi-task wrappers, ad-hoc phylogenetic or clustered corrections, and slow cross-validation grids. We introduce a single unified framework---implemented in the lean, OpenMP-parallelised R/C++17 package \auto\ (\code{gselect()} / \code{auto\_select()})---that unifies best subset and best subset of groups selection across univariate and multichannel exponential dispersion families (Gaussian, Poisson, binomial, negative binomial NB2 with automatic dispersion, Gamma, inverse Gaussian, quasi-likelihood), class-symmetric centred-log-ratio multinomial regression, Breslow Cox proportional hazards, generalised least squares (including phylogenetic GLS with REML Pagel's $\lambda$), clustered and phylogenetic generalised estimating equations (GEE), and sparse nonnegative multichannel deconvolution. All models share ONE Fisher-information and Kraft-coded penalised-deviance objective targeting either \emph{minimax predictive risk} (\code{ic = "prediction"}), \emph{FWER-calibrated support recovery} (\code{ic = "support"}), or \emph{FDR-calibrated hierarchical support recovery} (\code{ic = "fdr"}) in a single adaptive pass---eliminating cross-validation grids while automatically adjusting for nonnegative half-space cones ($\bar\chi^2$), finite-sample variance estimation (Studentized $F$), and cluster sandwich inflation. Two tightly scoped C++17/OpenMP kernels---an $O(G)$ top-$k$ ISIS + active-set splicing engine and a lock-free channel-parallel sparse nonnegative deconvolution engine with neighbor-coupled peak alignment---deliver exact support recovery across scales spanning small enumerations to \textbf{one-million-predictor dense designs} and \textbf{$10{,}000 \times 10{,}000 \times 550$ multichannel GC/MS chromatograms}. For confirmatory science, \auto\ integrates four exact post-selection inference engines with FWER and FDR control: split-sample universal e-values (\code{validate\_groups()}), exact conditional quadratic-ray selective inference (\code{selective\_inference()}), arbitrary-dimension Gaussian data fission (\code{select\_fission()}), and exact Poisson count thinning (\code{confirm\_thinning()}). Applications to 25,000-SNP predictive GWAS, single-cell RNA-seq cell-type deconvolution, TCGA/SRBCT cancer biomarkers, 2,000-gene survival, community ecology (\code{vegan::mite}), and evolutionary comparative biology (\code{ape::carnivora}) demonstrate the generality, speed, and statistical rigour of \auto.
+\end{abstract}
+
+\begin{keywords}
+best subset selection, best subset of groups, generalised linear models, phylogenetic GLS, generalised estimating equations, multichannel deconvolution, selective inference, universal inference, count thinning
+\end{keywords}
+
+\input{model}
+\input{algorithm}
+\input{inference}
+\input{experiments}
+\input{applications}
+\input{discussion}
+
+\acks{The author thanks Laura Lanzas and Christophe Vanderaa for earlier collaborative work on \pkg{L0glm} that inspired several large-scale deconvolution and screening benchmarks.}
+
+\bibliography{references}
+
+\appendix
+\input{theory}
+
+\end{document}

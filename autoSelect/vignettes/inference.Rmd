@@ -1,0 +1,87 @@
+---
+title: "Post-Selection and Selective Inference (FWER & FDR)"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Post-Selection and Selective Inference (FWER & FDR)}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 150
+)
+```
+
+Standard $p$-values computed on the same dataset used to select a sparse model suffer from severe post-selection ("winner's curse") Type~I error inflation. `autoSelect` integrates **four exact, multiplicity-controlled post-selection inference engines**—plus cluster-robust sandwich inference—all sharing a uniform `control = "FWER" | "FDR"` interface.
+
+| Function | Ideal Data Regime | Exact Guarantee |
+|---|---|---|
+| `validate_groups()` | Independent validation set / sample split (any family) | Finite-sample FWER (e-Bonferroni) & FDR (weighted e-BH) |
+| `selective_inference()` | Enumerated Gaussian / GLS / Phylo-GLS (100% of data) | Exact conditional quadratic-ray ($\chi$ or Beta) $p$-values |
+| `select_fission()` | Single Gaussian / GLS dataset at arbitrary $p \gg n$ | Finite-sample FWER / FDR via independent Gaussian split |
+| `confirm_thinning()` | Single Poisson count matrix (GC/MS, scRNA-seq) | Finite-sample FWER / FDR via binomial count thinning & pooling |
+| `sandwich_inference()` | Clustered / Phylogenetic GEE | Cluster-robust Liang–Zeger sandwich Wald tests & CIs |
+
+## 1. Split-Sample Universal E-Values (`validate_groups()`)
+
+Given an independent validation sample `(X_val, y_val)`, `validate_groups()` evaluates exact likelihood-ratio universal e-values (Wasserman et al. 2020) against composite nulls (`"subspace"`, `"scale"`, or `"fixed"`) and controls exact finite-sample FWER (weighted e-Bonferroni) or FDR (weighted e-BH; Wang & Ramdas 2022) under arbitrary inter-test dependence:
+
+```{r universal}
+library(autoSelect)
+
+sim <- sim_select(n = 400, p = 100, s = 5, family = binomial(), signal = 1.1, seed = 101)
+tr <- 1:200; val <- 201:400
+
+fit_tr <- gselect(sim$X[tr, ], sim$y[tr], family = binomial(), ic = "prediction", ncores = 2)
+val_fwer <- validate_groups(fit_tr, sim$X[val, ], sim$y[val],
+                            null = "subspace", control = "FWER", alpha = 0.05)
+val_fdr  <- validate_groups(fit_tr, sim$X[val, ], sim$y[val],
+                            null = "subspace", control = "FDR", alpha = 0.05)
+
+val_fwer[, c("group", "gain", "log_e", "adjusted", "confirmed")]
+```
+
+## 2. Exact Conditional Quadratic-Ray Selective Inference (`selective_inference()`)
+
+When $G$ is small ($G \le 10$ or `exact = TRUE`) and splitting samples is undesirable, `selective_inference()` uses **100% of the data** by computing the exact quadratic-ray conditioning set $\{\widehat S(y(t)) = S_{\text{obs}}\}$ in closed form—yielding exact truncated $\chi$ (known variance) or exact truncated Beta (unknown variance) post-selection $p$-values:
+
+```{r selective}
+set.seed(202)
+X <- matrix(rnorm(120 * 8), 120, 8, dimnames = list(NULL, paste0("x", 1:8)))
+y <- 0.9 * X[, 1] - 0.7 * X[, 2] + rnorm(120)
+
+# Fit with relaxed AIC so a noise variable may also enter, then test selectively!
+fit_ex <- gselect(X, y, ic = "aic", exact = TRUE, keep_data = TRUE)
+cat("Selected by AIC:", paste(fit_ex$selected, collapse = ", "), "\n")
+selective_inference(fit_ex, target = "full", control = "FWER")
+```
+
+## 3. Arbitrary-Dimension Gaussian Data Fission (`select_fission()`)
+
+For a single high-dimensional Gaussian dataset ($p \gg n$) with known variance $\phi$, `select_fission()` constructs two independent noisy copies $Y_{\text{tr}} = Y + \gamma Z$ and $Y_{\text{val}} = Y - \gamma^{-1} Z$, selects on $Y_{\text{tr}}$, and runs exact subspace universal validation on $Y_{\text{val}}$:
+
+```{r fission}
+sim_hd <- sim_select(n = 250, p = 500, s = 5, family = gaussian(), signal = 0.9, seed = 303)
+fis <- select_fission(sim_hd$X, sim_hd$y, dispersion = 1.0, gamma = 1.0,
+                      ic = "fdr", control = "FWER", alpha = 0.05, ncores = 2)
+fis$tests[, c("group", "log_e", "adjusted", "confirmed")]
+```
+
+## 4. Exact Poisson Count Thinning (`confirm_thinning()`)
+
+For single-sample count matrices—such as a GC/MS chromatogram or a bulk RNA-seq count matrix where dropping rows would break peak shapes—`confirm_thinning()` splits every Poisson count via $Y_{\text{tr}} \sim \mathrm{Binomial}(Y, \rho)$ and validates on the exact independent complement $Y_{\text{val}} = Y - Y_{\text{tr}}$. Passing a vector of fractions pools e-values across multiple thinnings with exact finite-sample FWER/FDR control:
+
+```{r thinning}
+dc <- sim_deconv(n = 200, p = 200, k = 10, m = 20, seed = 404)
+ct <- confirm_thinning(dc$X, dc$Y, train_frac = c(0.5, 0.5, 0.5),
+                       family = poisson("identity"), intercept = FALSE,
+                       nonnegative = TRUE, grouped = TRUE,
+                       ic = "support", control = "FWER", alpha = 0.05, ncores = 2)
+cat("True peaks     :", paste(paste0("peak", dc$active), collapse = ", "), "\n")
+cat("Confirmed peaks:", paste(ct$confirmed, collapse = ", "), "\n")
+```

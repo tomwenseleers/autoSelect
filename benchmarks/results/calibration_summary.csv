@@ -1,0 +1,8 @@
+"check","nominal","empirical","replicates"
+"Support FWER (Gaussian, known variance)",0.05,0.035,200
+"Support FWER (Gaussian, Studentized unknown variance)",0.05,0.05,200
+"Clustered null (naive OLS, ignoring ICC=0.6)",0.05,0.48,200
+"Clustered null (autoSelect GEE + sandwich inflation)",0.05,0.08,200
+"Exact conditional selective p <= 0.05 on selected nulls",0.05,0.0602,83
+"Split-sample universal inference FWER (null vars after AIC)",0.05,0,120
+"Gaussian data fission FWER (pure null after AIC)",0.05,0,120

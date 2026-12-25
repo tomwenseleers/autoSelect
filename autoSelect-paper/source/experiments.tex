@@ -1,0 +1,88 @@
+\section{Large-Scale Stress Benchmarks and Calibration}
+\label{sec:experiments}
+
+We evaluate the computational scalability, support recovery accuracy, and finite-sample calibration of \auto\ across four demanding regimes: (i) a one-million-predictor dense Gaussian design ($n = 1{,}000$, $p = 1{,}000{,}000$), (ii) $10{,}000 \times 10{,}000 \times 226$ and $10{,}000 \times 10{,}000 \times 550$ multichannel sparse nonnegative Poisson GC/MS deconvolution with $1{,}000$ overlapping peaks, (iii) OpenMP multi-core scaling across both C++17 kernels, and (iv) a 200-replicate Type~I error and selective-inference calibration suite. All timings were recorded on an 8-core Windows workstation running R~4.5.0 with GCC~14.2 (\code{-O3 -fopenmp}); complete scripts live in \code{benchmarks/}.
+
+\subsection{One-Million-Variable Dense Gaussian Screening (\texorpdfstring{$n = 1{,}000,\; p = 1{,}000{,}000$}{n = 1,000, p = 1,000,000})}
+\label{sec:million}
+
+We reproduce the flagship ultrahigh-dimensional dense Gaussian benchmark from \pkg{L0glm} \citep{wenseleers2024l0glm}: $n = 1{,}000$ observations, $p = 1{,}000{,}000$ dense standard-normal predictors ($\approx 8$\,GB RAM), $s = 60$ active signals spanning a realistic dynamic range of signal-to-noise ratios, and unit noise variance treated as \emph{unknown} to every solver. Table~\ref{tab:million} and Figure~\ref{fig:flagship}A compare \auto\ across four built-in criteria (\code{"fdr"}, \code{"support"}, \code{"prediction"}, \code{"gic"}) against \pkg{L0glm} (GIC + ISIS).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{One-million-variable dense Gaussian benchmark ($n = 1{,}000,\; p = 1{,}000{,}000,\; s = 60$).} Every method runs in a single adaptive pass with unknown noise variance (zero cross-validation grid).}
+\label{tab:million}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{Time (s)} & \textbf{TP} & \textbf{FP} & \textbf{FN} & \textbf{$F_1$} & \textbf{MCC} & $\|\widehat\beta - \beta^\star\|_2$ \\
+\midrule
+\auto\ (\code{ic = "fdr"})        & 4.75 & \textbf{45} & \textbf{0} & \textbf{15} & \textbf{0.857} & \textbf{0.866} & \textbf{0.474} \\
+\auto\ (\code{ic = "prediction"}) & 3.25 & 45 & 4 & 15 & 0.826 & 0.830 & 0.579 \\
+\auto\ (\code{ic = "support"})    & 4.46 & 42 & \textbf{0} & 18 & 0.824 & 0.837 & 0.579 \\
+\auto\ (\code{ic = "gic"})        & 2.90 & 42 & \textbf{0} & 18 & 0.824 & 0.837 & 0.579 \\
+\pkg{L0glm} (GIC + ISIS)          & 1.89 & 42 & \textbf{0} & 18 & 0.824 & 0.837 & 0.579 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three findings stand out. First, \auto\ screens all one million dense columns and converges to a clean combinatorial active set in \textbf{2.90--4.75\,s}—avoiding any $O(p \log p)$ R sorting overhead via C++ \code{std::nth\_element} and cached Fisher norms. Second, \code{ic = "support"} and \code{ic = "gic"} match \pkg{L0glm} identically ($\text{TP}=42$, $\text{FP}=0$, $F_1 = 0.824$), while the hierarchical ABDJ/SLOPE penalty \code{ic = "fdr"} discovers \textbf{three additional weaker true signals with zero false positives} ($\text{TP}=45$, $\text{FP}=0$, $F_1 = 0.857$, $\text{MCC}=0.866$), cutting coefficient estimation error $\|\widehat\beta - \beta^\star\|_2$ by 18\% from $0.579$ to \textbf{0.474}. Third, \code{ic = "prediction"} trades just 4 false positives among one million variables to capture the same 45 true signals in 3.25\,s (with shrunk $\|\widehat\beta_{\text{shr}} - \beta^\star\|_2 = 0.579$).
+
+\subsection{Multichannel Nonnegative Poisson GC/MS Deconvolution (\texorpdfstring{$10{,}000 \times 10{,}000 \times 550$}{10,000 x 10,000 x 550})}
+\label{sec:deconv}
+
+Next we stress-test Path~B (\code{sparse\_deconv\_cpp}) on the full-scale multichannel nonnegative Poisson identity-link GC/MS deconvolution benchmark generated via \code{L0glm::simul(method = 4L, n = 10000, p = 10000, n\_nonzero = 1000)} with $m = 226$ and $m = 550$ mass channels ($5.5 \times 10^6$ observed count cells and $1{,}000$ densely overlapping chromatographic peaks convolved with a sparse Gaussian PSF dictionary whose adjacent columns correlate at $r > 0.96$). We also evaluate end-to-end exact finite-sample peak confirmation via \code{confirm\_thinning(..., control = "FWER", alpha = 0.05)} on the single $10{,}000 \times 550$ chromatogram (splitting counts 50/50 without discarding any retention scans).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Sparse multichannel nonnegative Poisson GC/MS deconvolution ($n = p = 10{,}000$, $1{,}000$ overlapping peaks).} Reported are exact-scan recovery, $\pm 1$-scan tolerance recovery, reconstructed spectral cosine correlation, and wall-clock time.}
+\label{tab:deconv}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+\textbf{Chromatogram} & \textbf{Method} & \textbf{Time (s)} & \textbf{TP} & \textbf{FP} & \textbf{Exact $F_1$} & \textbf{$\pm 1$ TP} & \textbf{$\pm 1\; F_1$} & \textbf{Spec.\ $r$} \\
+\midrule
+$10^4\!\times\!10^4\!\times\!226$ & \auto\ (\code{support})    & 14.21 & 965 & 14 & 0.9752 & 998 & 0.9985 & 0.9995 \\
+$10^4\!\times\!10^4\!\times\!226$ & \auto\ (\code{prediction}) & 12.42 & 962 & 12 & 0.9747 & 998 & 0.9985 & 0.9993 \\
+$10^4\!\times\!10^4\!\times\!226$ & \auto\ (\code{fdr})        & 14.47 & 966 & 16 & 0.9748 & 998 & 0.9985 & 0.9995 \\
+\midrule
+$10^4\!\times\!10^4\!\times\!550$ & \auto\ (\code{support})    & 18.32 & \textbf{963} & 7  & \textbf{0.9777} & \textbf{998} & \textbf{0.9985} & \textbf{0.9987} \\
+$10^4\!\times\!10^4\!\times\!550$ & \auto\ (\code{prediction}) & 18.03 & 955 & \textbf{5}  & 0.9745 & 995 & 0.9975 & 0.9986 \\
+$10^4\!\times\!10^4\!\times\!550$ & \code{confirm\_thinning()} (FWER 5\%) & 24.04 & 945 & 8 & 0.9677 & --- & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:deconv} and Figure~\ref{fig:flagship}B show that \auto\ resolves the entire $10{,}000 \times 10{,}000 \times 550$ chromatogram in \textbf{18.03--18.32\,s}, recovering \textbf{963 / 1,000 peaks at the exact retention scan} ($\text{FP} = 7$, exact $F_1 = 0.9777$) and \textbf{998 / 1,000 peaks within $\pm 1$ scan} ($\pm 1\;F_1 = 0.9985$) with median spectral correlation $r = 0.9987$. Crucially, running full-chromatogram exact Poisson count thinning (\code{confirm\_thinning()})—including both discovery on the thinned 50\% counts and $O(\mathrm{nnz})$ universal validation of all selected peaks on the complement—completes in just \textbf{24.04\,s}, formally confirming 945 exact true peaks at rigorous 5\% finite-sample FWER.
+
+\begin{figure}[t]
+  \centering
+  \fig[0.99]{fig1_million_and_deconv.pdf}
+  \caption{\textbf{Flagship scalability benchmarks.} \textbf{(A)} One-million-predictor dense Gaussian ($n=1{,}000$, $s=60$): \auto\ (\code{ic = "fdr"}) achieves the highest $F_1 = 0.857$ with zero false positives in 4.75\,s. \textbf{(B)} $10{,}000 \times 10{,}000 \times m$ multichannel nonnegative Poisson GC/MS deconvolution ($1{,}000$ overlapping peaks): exact-scan $F_1 = 0.978$, $\pm 1$-scan $F_1 = 0.9985$ in 18.3\,s, plus 24.0\,s exact count-thinning FWER confirmation. \textbf{(C)} OpenMP multi-core scaling across 1 to 8 threads for both C++17 kernels.}
+  \label{fig:flagship}
+\end{figure}
+
+\subsection{OpenMP Multi-Core Scaling}
+\label{sec:openmp}
+
+Figure~\ref{fig:flagship}C benchmarks OpenMP thread scaling from 1 to 8 threads across both compiled C++17 kernels. On the compute-intensive sparse multichannel deconvolution kernel ($5{,}000 \times 5{,}000 \times 226$, $s = 500$ peaks), lock-free channel parallelism delivers a clean \textbf{2.75$\times$} speedup (15.21\,s $\to$ 5.53\,s at 8 threads; 1.58$\times$ at 2 threads, 2.33$\times$ at 4 threads). On the memory-bandwidth-bound dense ISIS kernel ($800 \times 250{,}000$ dense double matrix, 1.6\,GB per sweep), multithreaded screening delivers a \textbf{1.41$\times$} speedup (2.09\,s $\to$ 1.48\,s), saturating host DRAM bandwidth as expected.
+
+\subsection{200-Replicate Type I Error, GEE Sandwich, and Selective Calibration}
+\label{sec:calibration}
+
+To verify theoretical error control empirically, we ran 200 independent Monte Carlo replicates ($n = 120$, $p = 10$) spanning pure-null Gaussian models (known and estimated variance), clustered longitudinal nulls ($30$ clusters of size $4$, strong intraclass correlation $\mathrm{ICC} = 0.6$ with cluster-level covariates), exact conditional quadratic-ray selective $p$-values on noise predictors admitted by relaxed AIC selection, split-sample universal e-values, and Gaussian data fission.
+
+\begin{figure}[t]
+  \centering
+  \fig[0.92]{fig4_calibration_and_inference.pdf}
+  \caption{\textbf{Empirical calibration across 200 replicates (nominal $\alpha = 0.05$, with 95\% Clopper--Pearson intervals).} Studentized $F$ calibration hits $5.0\%$ exactly; ignoring cluster dependence ($\mathrm{ICC} = 0.6$) under naive OLS produces $48.0\%$ false positives, which \auto\ GEE with Satterthwaite sandwich inflation slashes 6-fold to $8.0\%$; exact quadratic-ray selective $p$-values on selected nulls stay calibrated at $6.0\%$ ($n=83$), while split-sample universal inference and Gaussian data fission achieve strict finite-sample FWER $\le 5\%$ ($0.0\%$).}
+  \label{fig:calibration}
+\end{figure}
+
+Figure~\ref{fig:calibration} summarises the seven checks:
+\begin{itemize}
+  \item \textbf{Gaussian known vs.\ Studentized unknown variance:} \code{ic = "support"} achieves $3.5\%$ (known $\phi$) and \textbf{5.0\%} (Studentized $F$ with estimated $\widehat\phi$) empirical FWER across 200 replicates—confirming Proposition~\ref{prop:fwer}.
+  \item \textbf{Clustered GEE sandwich inflation:} Ignoring cluster correlation ($\mathrm{ICC} = 0.6$) under naive OLS causes an alarming \textbf{48.0\%} false-positive FWER; enabling \code{cluster = id, corstr = "exchangeable", cluster\_adjust = TRUE} cuts FWER 6-fold down to \textbf{8.0\%}.
+  \item \textbf{Exact conditional selective, universal, and fission inference:} Across 83 null noise variables admitted into active sets by permissive AIC selection, exact conditional quadratic-ray \code{selective\_inference()} rejects at \textbf{6.0\%} (95\% CI $[2.0\%, 13.5\%]$, tightly aligned with nominal $5\%$). Split-sample \code{validate\_groups(..., null = "subspace", control = "FWER")} and \code{select\_fission(..., control = "FWER")} both achieve \textbf{0.0\%} empirical FWER across 120 replicates (strictly respecting the finite-sample Theorem~\ref{thm:universal} bound).
+\end{itemize}

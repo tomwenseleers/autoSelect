@@ -1,0 +1,78 @@
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >=Stealth,
+  box/.style={rectangle, rounded corners=3.5pt, draw=#1, fill=#1!7, line width=0.85pt,
+              align=left, inner sep=4.5pt, text width=3.55cm},
+  top/.style={rectangle, rounded corners=4pt, draw=ink, fill=ink!6, line width=0.95pt,
+              align=center, inner sep=5.5pt, text width=12.6cm},
+  mid/.style={rectangle, rounded corners=4pt, draw=tealink, fill=tealink!8, line width=0.95pt,
+              align=center, inner sep=5pt, text width=12.6cm}
+]
+% Top model specification
+\node[top] (mod) {
+  \textbf{\small Unified Exponential-Family, GLS, and GEE Regression Model}\\[2pt]
+  $g(\mu_{ik}) = \eta_{ik} = O_{ik} + w_i^\top \gamma_k + \sum_{g=1}^{G} x_{i,g}^\top \beta_{g,k}$ \quad
+  {\scriptsize ($X \in \mathbb{R}^{n\times p}$ dense or sparse \code{dgCMatrix}; $Y \in \mathbb{R}^{n\times m}$, factor, or \code{Surv})}\\[-1pt]
+  {\scriptsize Optional GLS / Phylo-GLS Cholesky whitening $L^{-1}(X,Y,O)$ (REML Pagel's $\lambda$), GEE working correlation $R(\rho)^{-1}$, nonnegativity $\beta_g \ge 0$, weights $a_i$}
+};
+
+% Unified Objective Bar
+\node[mid, below=4.5mm of mod] (obj) {
+  \textbf{One Fisher-Information \& Kraft-Coded Penalised-Deviance Objective}\\[2pt]
+  $\displaystyle \mathcal{Q}_\bullet(S, B) = \sum_{k=1}^{m}\frac{D_k\big(Y_{\cdot k},\, \widehat\mu_{\cdot k}(B)\big)}{\phi_k} + \mathcal{P}_\bullet(S)$\\[2pt]
+  {\scriptsize $\bullet \in \{\text{\code{"prediction"} (Minimax risk / Mallows }C_p\text{)},\;\text{\code{"support"} (FWER }\chi^2/\bar\chi^2/F\text{)},\;\text{\code{"fdr"} (ABDJ/SLOPE)}\}$}
+};
+
+% Six unified families in a clean 3 x 2 grid
+\node[box=indigoink, below=5.5mm of obj, xshift=-4.05cm] (f1) {
+  \textbf{1.\;Univariate \& Multichannel GLMs}\\[1pt]
+  \scriptsize $\bullet$ Gaussian, Poisson, Binomial\\[-1pt]
+  $\bullet$ NB2 (auto $\theta$), Gamma, IG, Quasi\\[-1pt]
+  $\bullet$ Shared (\code{grouped=TRUE}) or per-outcome\\[-1pt]
+  \color{indigoink}\code{gselect(X, Y, family)}
+};
+\node[box=tealink, right=3.5mm of f1] (f2) {
+  \textbf{2.\;Best Subset of Groups (BSGS)}\\[1pt]
+  \scriptsize $\bullet$ Factor contrasts (\code{gselect\_formula})\\[-1pt]
+  $\bullet$ LD blocks, pathways, spline bases\\[-1pt]
+  $\bullet$ Compulsory \code{always} terms\\[-1pt]
+  \color{tealink}\code{group = blocks, always = W}
+};
+\node[box=coralink, right=3.5mm of f2] (f3) {
+  \textbf{3.\;Multinomial CLR \& Cox PH}\\[1pt]
+  \scriptsize $\bullet$ Class-symmetric CLR softmax\\[-1pt]
+  $\bullet$ Exact Breslow partial likelihood\\[-1pt]
+  $\bullet$ High-dim.\ tumour \& survival panels\\[-1pt]
+  \color{coralink}\code{select\_multinom() / select\_cox()}
+};
+
+\node[box=greenink, below=4mm of f1] (f4) {
+  \textbf{4.\;GLS \& Phylogenetic GLS}\\[1pt]
+  \scriptsize $\bullet$ Arbitrary \code{cov} / \code{prec} or \code{ape::phylo}\\[-1pt]
+  $\bullet$ Automatic REML Pagel's $\lambda$ / OU\\[-1pt]
+  $\bullet$ Exact Cholesky whitening $L^{-1}$\\[-1pt]
+  \color{greenink}\code{phylo = tree, phylo\_model="lambda"}
+};
+\node[box=amberink, right=3.5mm of f4] (f5) {
+  \textbf{5.\;Clustered \& Phylo.\ GEE}\\[1pt]
+  \scriptsize $\bullet$ Exchangeable, AR(1), clade/phylo\\[-1pt]
+  $\bullet$ Working $R(\rho)^{-1}$ + sandwich inflation\\[-1pt]
+  $\bullet$ Robust Wald CIs (\code{sandwich\_inference})\\[-1pt]
+  \color{amberink}\code{cluster = id, corstr = "exchangeable"}
+};
+\node[box=slateink, right=3.5mm of f5] (f6) {
+  \textbf{6.\;Nonnegative Deconvolution}\\[1pt]
+  \scriptsize $\bullet$ Sparse PSF GC/MS ($10^4\!\times\!10^4\!\times\!550$)\\[-1pt]
+  $\bullet$ scRNA-seq cell-type proportions\\[-1pt]
+  $\bullet$ Half-space $\bar\chi^2$ cone penalty\\[-1pt]
+  \color{slateink}\code{nonnegative = TRUE, poisson("identity")}
+};
+
+\draw[->, line width=0.9pt, ink] (mod.south) -- (obj.north);
+\draw[->, line width=0.8pt, indigoink] ([xshift=-4.05cm]obj.south) -- (f1.north);
+\draw[->, line width=0.8pt, tealink] (obj.south) -- (f2.north);
+\draw[->, line width=0.8pt, coralink] ([xshift=4.05cm]obj.south) -- (f3.north);
+\draw[->, line width=0.8pt, greenink] (f1.south) -- (f4.north);
+\draw[->, line width=0.8pt, amberink] (f2.south) -- (f5.north);
+\draw[->, line width=0.8pt, slateink] (f3.south) -- (f6.north);
+\end{tikzpicture}

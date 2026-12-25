@@ -1,0 +1,111 @@
+---
+title: "Phylogenetic GLS, Clustered GEE, and Community Ecology"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Phylogenetic GLS, Clustered GEE, and Community Ecology}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 150
+)
+```
+
+Biological observations are rarely independent: species share evolutionary history along a phylogeny, clinical patients are measured repeatedly over time, and ecological plots are spatially structured with overdispersed species counts. `autoSelect` incorporates all three dependence structures natively inside `gselect()`.
+
+## 1. Phylogenetic GLS with Automatic REML Pagel's $\lambda$
+
+Ignoring shared evolutionary ancestry under ordinary least squares (OLS) causes severe pseudoreplication. Passing an `ape::phylo` tree to `gselect(..., phylo = tree, phylo_model = "lambda")` automatically profiles Pagel's $\lambda \in [0, 1]$ by exact Gaussian REML, computes the Cholesky whitener $L^{-1}$, and carries out exact best subset selection and exact conditional selective inference in whitened coordinates.
+
+Here we analyse log gestation length (`GL`) across $n = 91$ carnivore species from `ape::carnivora`:
+
+```{r carnivora, eval = requireNamespace("ape", quietly = TRUE)}
+library(autoSelect)
+library(ape)
+
+data(carnivora, package = "ape")
+keep <- c("SuperFamily", "Family", "Genus", "Species", "FW", "SW", "FB", "SB", "LS", "GL")
+dc <- carnivora[complete.cases(carnivora[, keep]), keep]
+for (cl in c("SuperFamily", "Family", "Genus", "Species")) dc[[cl]] <- droplevels(dc[[cl]])
+
+tree <- compute.brlen(as.phylo(~ SuperFamily / Family / Genus / Species, data = dc), method = "Grafen")
+dc <- dc[match(tree$tip.label, as.character(dc$Species)), ]
+
+X <- log(as.matrix(dc[, c("FW", "SW", "FB", "SB", "LS")]))
+colnames(X) <- c("log_FW", "log_SW", "log_FB", "log_SB", "log_LS")
+y <- log(dc$GL)
+
+fit_ols  <- gselect(X, y, exact = TRUE, ic = "support", keep_data = TRUE)
+fit_pgls <- gselect(X, y, phylo = tree, phylo_model = "lambda",
+                    exact = TRUE, ic = "support", keep_data = TRUE)
+
+cat("OLS selected :", paste(fit_ols$selected, collapse = ", "), "\n")
+cat(sprintf("PGLS (REML Pagel's lambda = %.3f) selected: %s\n",
+            fit_pgls$phylo_lambda, paste(fit_pgls$selected, collapse = ", ")))
+
+# Exact conditional Beta-ray selective inference using 100% of species!
+selective_inference(fit_pgls, target = "selected", control = "FWER")
+```
+
+Notice how OLS flags litter size (`log_LS`) alongside female body mass (`log_FW`), whereas accounting for phylogenetic inertia ($\widehat\lambda \approx 0.49$) reveals that the litter-size association is phylogenetically confounded—leaving female body mass (`log_FW`) as the sole confirmed evolutionary driver.
+
+## 2. Clustered & Longitudinal GEE with Sandwich Calibration
+
+For non-Gaussian or clustered repeated-measures data, supplying `cluster` and `corstr = "exchangeable"` (or `"ar1"`) activates exact $O(n)$ Sherman–Morrison / tridiagonal working correlation preconditioning plus Satterthwaite cluster sandwich penalty inflation (`cluster_adjust = TRUE`) so correlated cluster-level predictors do not flood the selected model with false positives:
+
+```{r gee}
+set.seed(2026)
+K <- 40; m_cl <- 4; n <- K * m_cl
+cl <- rep(seq_len(K), each = m_cl)
+X_cl <- matrix(rnorm(n * 12), n, 12, dimnames = list(NULL, paste0("x", 1:12)))
+# Make x1..x6 cluster-level covariates (constant within cluster)
+X_cl[, 1:6] <- X_cl[rep(seq(1, n, by = m_cl), each = m_cl), 1:6]
+# Strong cluster random effect (ICC = 0.6), ONLY x1 and x7 are truly active
+u_cl <- rnorm(K, sd = sqrt(0.6))[cl]
+y_cl <- 1.1 * X_cl[, 1] - 0.9 * X_cl[, 7] + u_cl + rnorm(n, sd = sqrt(0.4))
+
+fit_naive <- gselect(X_cl, y_cl, ic = "support", exact = FALSE, ncores = 2)
+fit_gee   <- gselect(X_cl, y_cl, cluster = cl, corstr = "exchangeable",
+                     cluster_adjust = TRUE, ic = "support", exact = FALSE,
+                     keep_data = TRUE, ncores = 2)
+
+cat("Naive (ignores clusters):", paste(fit_naive$selected, collapse = ", "), "\n")
+cat("GEE + sandwich penalty  :", paste(fit_gee$selected, collapse = ", "),
+    sprintf("(rho = %.2f)\n", fit_gee$rho))
+
+# Cluster-robust Liang-Zeger sandwich Wald CIs and tests
+sw <- sandwich_inference(fit_gee, control = "FWER")
+sw$tests
+```
+
+## 3. Overdispersed Multi-Species Community Ecology (`vegan::mite`)
+
+Ecological count tables typically exhibit strong overdispersion (Negative Binomial NB2), grouped categorical habitat factors, and spatial autocorrelation. `autoSelect` selects environmental drivers jointly across all 35 mite species (`grouped = TRUE`) while forcing spatial PCNM eigenvectors into the model unpenalised (`always`):
+
+```{r mite, eval = requireNamespace("vegan", quietly = TRUE)}
+library(vegan)
+data(mite, mite.env, mite.pcnm, package = "vegan")
+
+Y_mite <- as.matrix(mite)
+X_env  <- model.matrix(~ SubsDens + WatrCont + Substrate + Shrub + Topo - 1, data = mite.env)
+env_grp <- c("SubsDens", "WatrCont",
+             rep("Substrate", sum(grepl("^Substrate", colnames(X_env)))),
+             rep("Shrub", sum(grepl("^Shrub", colnames(X_env)))),
+             rep("Topo", sum(grepl("^Topo", colnames(X_env)))))
+W_sp   <- as.matrix(mite.pcnm[, 1:4])
+
+fit_mite <- gselect(cbind(X_env, W_sp), Y_mite,
+                    family = select_nb(), # automatic per-species NB2 theta
+                    group = c(env_grp, colnames(W_sp)),
+                    always = colnames(W_sp),
+                    grouped = TRUE, ic = "support", ncores = 2)
+
+cat("Selected habitat drivers:", paste(fit_mite$selected, collapse = ", "), "\n")
+cat("Median estimated NB2 theta:", round(median(fit_mite$theta), 2), "\n")
+```

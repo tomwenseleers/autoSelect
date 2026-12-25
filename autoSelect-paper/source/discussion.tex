@@ -1,0 +1,57 @@
+\section{Discussion and Practitioner's Guide}
+\label{sec:discussion}
+
+We have introduced \auto, a unified R/C++17 framework for best subset selection and best subset of groups selection across exponential dispersion families, class-symmetric multinomial logistic regression, Cox proportional hazards survival models, generalised least squares (including phylogenetic GLS), clustered and phylogenetic GEEs, and sparse nonnegative multichannel deconvolution. By anchoring every model class in a single Fisher-information and Kraft-coded penalised-deviance objective $\Qobj_\bullet(S, B)$ and routing computation through just two OpenMP-parallelised C++17 kernels, \auto\ removes both the cross-validation tuning burden of convex regularisation and the software fragmentation that has historically forced practitioners to stitch together incompatible packages for genomics, survival, spectroscopy, ecology, and comparative phylogenetics.
+
+\subsection{A Practical Decision Guide for Applied Scientists}
+
+Table~\ref{tab:guide} distils our empirical findings into four actionable recommendations for applied bioinformaticians, biostatisticians, ecologists, and machine learning practitioners:
+
+\begin{enumerate}
+  \item \textbf{Match the criterion \code{ic} to your scientific question.}
+  Use \code{ic = "prediction"} when maximising out-of-sample predictive accuracy (polygenic risk scores, multi-class tumour panels, clinical risk models), optionally activating \code{predict(fit, X\_new, shrink = TRUE)} in low-SNR Gaussian designs. Use \code{ic = "support"} when false discoveries are costly and strict FWER control is required (causal variant fine-mapping, GC/MS peak identification, comparative evolutionary trait selection). Use \code{ic = "fdr"} when dozens of weak-to-moderate signals co-exist in ultrahigh dimensions ($p = 10^5$--$10^6$), where the hierarchical ABDJ/SLOPE discount recovers substantially more true discoveries than Bonferroni without sacrificing precision.
+
+  \item \textbf{Encode structural domain constraints directly in the model.}
+  Always pass confounders (ancestry principal components, batch indicators, spatial eigenvectors, clinical stage) via \code{always} rather than relying on post-hoc residualisation; group dummy contrasts, splines, and LD blocks via \code{group} (or \code{gselect\_formula()}); enforce \code{nonnegative = TRUE} whenever coefficients represent physical concentrations or cell-type abundances so the exact $\bar\chi^2$ cone penalty doubles statistical efficiency; and supply \code{phylo} or \code{cluster} whenever observations share evolutionary history or repeated-measures clustering.
+
+  \item \textbf{Pair discovery with the right confirmatory inference engine.}
+  When an independent validation cohort or sample split is feasible, \code{validate\_groups(fit, X\_val, y\_val, null = "subspace")} gives distribution-free, finite-sample FWER/FDR control for any family. In small-sample comparative Gaussian or Phylogenetic GLS studies ($G \le 12$), \code{selective\_inference(fit)} extracts exact conditional $p$-values using 100\% of the data with zero sample loss. For single high-dimensional Gaussian datasets with known variance, use \code{select\_fission()}; for single Poisson count matrices (GC/MS chromatograms, bulk/single-cell count deconvolution), use \code{confirm\_thinning()} (with multi-split pooling for reduced thinning variance). For clustered or phylogenetic GEEs, use \code{sandwich\_inference()} for robust confidence intervals.
+
+  \item \textbf{Leverage sparsity and multithreading naturally.}
+  Pass large banded or sparse dictionaries (e.g.\ chromatographic PSF matrices or binary indicator matrices) as \code{Matrix::dgCMatrix} objects so \auto\ avoids dense allocations and engages the lock-free channel-parallel Path~B kernel automatically.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Practitioner's workflow cheat sheet.} Choosing the right \auto\ criterion, structural arguments, and confirmatory inference tool by application.}
+\label{tab:guide}
+\scriptsize
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.25cm} >{\raggedright\arraybackslash}p{3.05cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Scientific Task} & \textbf{Criterion (\code{ic})} & \textbf{Key Arguments} & \textbf{Confirmatory Inference} \\
+\midrule
+GWAS / eQTL ($p \gg n$) & \code{"support"} / \code{"fdr"} & \code{always = PCs}, \code{group = LD} & \code{validate\_groups()} (cohort split) \\
+GC/MS Deconvolution & \code{"support"} & \code{dgCMatrix}, \code{nonnegative=TRUE}, \code{poisson("identity")} & \code{confirm\_thinning()} (exact count thinning) \\
+scRNA-seq Bulk Unmixing & \code{"support"} & \code{nonnegative=TRUE}, \code{intercept=FALSE} & \code{confirm\_thinning()} (multi-split) \\
+Tumour Subtypes / Survival & \code{"prediction"} & \code{select\_multinom()} / \code{select\_cox()} & \code{validate\_groups()} (test cohort) \\
+Ecological Community Counts & \code{"support"} & \code{select\_nb()}, \code{always = spatial}, \code{grouped = TRUE} & \code{validate\_groups()} / \code{sandwich\_inference()} \\
+Phylogenetic Comparative & \code{"support"} & \code{phylo = tree}, \code{phylo\_model = "lambda"}, \code{exact = TRUE} & \code{selective\_inference()} (100\% data) \\
+Longitudinal / Clinical GEE & \code{"support"} & \code{cluster = id}, \code{corstr = "exchangeable"} & \code{sandwich\_inference()} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Scope Boundaries and Future Directions}
+
+We highlight four honest scope boundaries of the current release (\auto\ v0.1.0):
+\begin{itemize}
+  \item \emph{Exact quadratic-ray conditioning:} \code{selective\_inference()} computes exact closed-form conditional tails for enumerated signed Gaussian, GLS, and Phylogenetic GLS fits (practical up to $G \approx 12$--$15$). For larger $G$ or non-Gaussian likelihoods, exact finite-sample error control is provided instead by \code{select\_fission()}, \code{confirm\_thinning()}, and \code{validate\_groups()}.
+  \item \emph{High-dimensional variance estimation:} In $p \gg n$ Gaussian models with unknown noise variance, \auto\ refines $\widehat\phi$ iteratively on active-set residuals during ISIS. While empirically accurate when the signal is sparse (Section~\ref{sec:million}), exact finite-sample Studentized $F$ calibration is only guaranteed in full-rank $p < n$ designs where $\nu = n - p_{\text{full}} > 0$ independent residual degrees of freedom exist.
+  \item \emph{Phylogenetic GEE clade approximation:} While Gaussian Phylogenetic GLS whitens the exact $n \times n$ phylogenetic covariance $V(\widehat\lambda)$ via Cholesky factorisation, non-Gaussian Phylogenetic GEE currently clusters tips into cophenetic clades with exchangeable working correlation and cluster sandwich adjustment; exact phylogenetic generalised linear mixed models (PGLMM) via Laplace approximation remain a natural future extension.
+  \item \emph{Highly collinear dense signals ($r > 0.99$):} In dense designs with near-collinear active predictors, Path~A's 2-group swaps overcome pairwise suppressor traps, though globally optimal mixed-integer programming \citep{bertsimas2016} may still be required when three or more mutually cancelling predictors must enter simultaneously.
+\end{itemize}
+
+\subsection{Position Within the Unified \texorpdfstring{\pkg{auto}}{auto}-Suite}
+
+Together with \pkg{autoGMF} (unsupervised generalised matrix factorisation; \citealp{wenseleers2026gmf}), \pkg{autoGTF} (generalised tensor factorisation; \citealp{wenseleers2026gtf}), and \pkg{autoGRRR} (generalised reduced-rank regression and constrained ordination; \citealp{wenseleers2026grrr}), \auto\ completes a cohesive four-package statistical ecosystem built on a single philosophical principle: \emph{replace ad-hoc tuning grids with Fisher-information, random-matrix, and Kraft-coded analytical penalties tailored to the user's statistical goal, execute the core algebra in lean OpenMP-parallelised C++17, and certify discoveries with exact finite-sample universal or selective inference.} All software, documentation, vignettes, and reproducible benchmark scripts are openly available at \url{https://tomwenseleers.github.io/autoSelect/}.

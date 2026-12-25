@@ -1,0 +1,9 @@
+/* Ensure plain <pre> blocks (e.g. BibTeX citation and R console output)
+   have high-contrast light text on the github-dark (#24292e) background. */
+pre {
+  color: #e1e4e8;
+}
+
+pre code {
+  color: #e1e4e8;
+}
