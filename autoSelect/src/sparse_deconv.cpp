@@ -40,8 +40,13 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
   const double* xx = REAL(x_val);
   const double* yp = REAL(Y);
   const double* op = REAL(O);
-  const bool has_wt = (wt.size() == n);
-  const double* wp = has_wt ? REAL(wt) : nullptr;
+  const int wt_mode = (wt.size() == n * m) ? 2 : ((wt.size() == n) ? 1 : 0);
+  const double* wp = (wt_mode > 0) ? REAL(wt) : nullptr;
+  auto get_w = [&](int r, int c) -> double {
+    if (wt_mode == 0) return 1.0;
+    if (wt_mode == 1) return wp[r];
+    return wp[size_t(c) * n + r];
+  };
 
   int nt = 1;
 #ifdef _OPENMP
@@ -66,7 +71,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     double ws = 0.0, wsq = 0.0;
     for (int k = st; k < en; ++k) {
       u[k] /= s;
-      double wk = has_wt ? wp[ii[k]] : 1.0;
+      double wk = (wt_mode == 1) ? wp[ii[k]] : 1.0;
       ws += wk * u[k];
       wsq += wk * u[k] * u[k];
     }
@@ -107,63 +112,61 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
 
     if (fid == 0) {
       // Exact closed-form Gaussian HALS
-      double num = 0.0;
+      double num = 0.0, den = (wt_mode == 2) ? 0.0 : col_wsq[j];
       for (int k = st; k < en; ++k) {
         int r = ii[k];
-        double wk = has_wt ? wp[r] : 1.0;
+        double wk = get_w(r, c);
         double m0 = mc[r] - u[k] * b_cur;
         num += wk * u[k] * (yc[r] - m0);
+        if (wt_mode == 2) den += wk * u[k] * u[k];
       }
-      double den = col_wsq[j];
       double b_new = (num > 0.0 && den > 1e-18) ? (num / den) : 0.0;
       dev_gain_over_zero = (b_new > 0.0) ? (b_new * b_new * den * ip) : 0.0;
       return b_new;
     }
 
     if (fid == 1) {
-      // Exact Poisson identity: f(b) = 2 * sum_k w_k [ m0 + u_k b - y_k log(m0 + u_k b) ]
-      // First check derivative at b = 0: g(0) = sum_k w_k u_k (y_k / m0 - 1)
-      double g0 = 0.0, h0 = 0.0, y_sum = 0.0;
+      double g0 = 0.0, y_sum = 0.0;
+      double c_wsum = (wt_mode == 2) ? 0.0 : col_wsum[j];
+      double c_wsq  = (wt_mode == 2) ? 0.0 : col_wsq[j];
       for (int k = st; k < en; ++k) {
         int r = ii[k];
-        double wk = has_wt ? wp[r] : 1.0;
+        double wk = get_w(r, c);
+        if (wt_mode == 2) {
+          c_wsum += wk * u[k];
+          c_wsq  += wk * u[k] * u[k];
+        }
         double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
         double yk = yc[r];
         if (yk > 0.0) {
           y_sum += wk * yk;
-          double ratio = yk / m0;
-          g0 += wk * u[k] * ratio;
-          h0 += wk * u[k] * u[k] * ratio / m0;
+          g0 += wk * u[k] * (yk / m0);
         }
       }
-      g0 -= col_wsum[j];
+      g0 -= c_wsum;
       if (g0 <= 1e-12 || y_sum <= 0.0) {
         dev_gain_over_zero = 0.0;
         return 0.0;
       }
-      // Exact matched-filter initial guess: for y_k = m0 + b * u_k,
-      // sum(w_k * u_k * max(0, y_k - m0)) / sum(w_k * u_k^2) equals b_true in 1 step
-      // even when m0 = 1e-10!
       double b = b_cur;
       if (b <= 0.0) {
         double num = 0.0;
         for (int k = st; k < en; ++k) {
           int r = ii[k];
-          double wk = has_wt ? wp[r] : 1.0;
+          double wk = get_w(r, c);
           double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
           if (yc[r] > m0) num += wk * u[k] * (yc[r] - m0);
         }
-        b = (num > 0.0 && col_wsq[j] > 1e-18) ? (num / col_wsq[j]) : (y_sum / std::max(1e-12, col_wsum[j]));
+        b = (num > 0.0 && c_wsq > 1e-18) ? (num / c_wsq) : (y_sum / std::max(1e-12, c_wsum));
       }
       if (b <= 0.0 || !std::isfinite(b)) b = 1e-3;
-      // Fast safeguarded 1-D Newton steps (strictly concave -> unique global optimum)
       for (int it = 0; it < 6; ++it) {
-        double g = -col_wsum[j], h = 0.0;
+        double g = -c_wsum, h = 0.0;
         for (int k = st; k < en; ++k) {
           int r = ii[k];
           double yk = yc[r];
           if (yk <= 0.0) continue;
-          double wk = has_wt ? wp[r] : 1.0;
+          double wk = get_w(r, c);
           double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
           double mb = m0 + u[k] * b;
           double inv_mb = 1.0 / mb;
@@ -171,7 +174,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           g += t;
           h += t * u[k] * inv_mb;
         }
-        if (std::abs(g) <= 1e-8 * (1.0 + col_wsum[j])) break;
+        if (std::abs(g) <= 1e-8 * (1.0 + c_wsum)) break;
         double step = (h > 1e-18) ? (g / h) : 0.0;
         double b_next = b + step;
         if (b_next <= 0.0) b_next = 0.5 * b;
@@ -179,11 +182,10 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         b = b_next;
       }
       if (b <= 1e-12) { dev_gain_over_zero = 0.0; return 0.0; }
-      // Exact deviance drop D(0) - D(b)
       double gain = 0.0;
       for (int k = st; k < en; ++k) {
         int r = ii[k];
-        double wk = has_wt ? wp[r] : 1.0;
+        double wk = get_w(r, c);
         double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
         double mb = m0 + u[k] * b;
         double yk = yc[r];
@@ -199,7 +201,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     double g0 = 0.0, h0 = 0.0;
     for (int k = st; k < en; ++k) {
       int r = ii[k];
-      double wk = has_wt ? wp[r] : 1.0;
+      double wk = get_w(r, c);
       double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
       double vm = variance_fn(m0, fid, th);
       g0 += wk * u[k] * (yc[r] - m0) / vm;
@@ -211,7 +213,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
       double g = 0.0, h = 0.0;
       for (int k = st; k < en; ++k) {
         int r = ii[k];
-        double wk = has_wt ? wp[r] : 1.0;
+        double wk = get_w(r, c);
         double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
         double mb = m0 + u[k] * b;
         double vm = variance_fn(mb, fid, th);
@@ -225,7 +227,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     double gain = 0.0;
     for (int k = st; k < en; ++k) {
       int r = ii[k];
-      double wk = has_wt ? wp[r] : 1.0;
+      double wk = get_w(r, c);
       double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
       double mb = m0 + u[k] * b;
       gain += wk * (unit_deviance(yc[r], m0, fid, th) - unit_deviance(yc[r], mb, fid, th));
@@ -249,8 +251,9 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
   // Helper: apply coefficient vector b_new[0..m-1] for column j and update mu in parallel
   auto apply_col = [&](int j, const std::vector<double>& b_new) {
     const int st = pp[j], en = pp[j + 1];
+    const int work = m * (en - st);
 #ifdef _OPENMP
-#pragma omp parallel for schedule(static) num_threads(nt) if(m >= 8)
+#pragma omp parallel for schedule(static) num_threads(nt) if(work >= 32768 && m >= 8)
 #endif
     for (int c = 0; c < m; ++c) {
       double b_old = B[size_t(c) * p + j];
@@ -341,7 +344,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     for (int c = 0; c < m; ++c) {
       double dc = 0.0;
       for (int i = 0; i < n; ++i) {
-        double wk = has_wt ? wp[i] : 1.0;
+        double wk = get_w(i, c);
         dc += wk * unit_deviance(yp[size_t(c) * n + i], mu[size_t(c) * n + i], fid, th_vec[c]);
       }
       total_dev += dc * inv_phi[c];
@@ -366,6 +369,12 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
   }
 
   // Mode B: Grouped multichannel sparse deconvolution (shared support across all m channels!)
+  // First fit any mandatory unpenalised background / baseline columns BEFORE peak birth!
+  {
+    bool any_fixed = false;
+    for (int j = 0; j < p; ++j) if (fixed[j] && col_sum[j] > 0.0) { any_fixed = true; break; }
+    if (any_fixed) refine_active(12);
+  }
   // Stage 1: Fast dirty-window greedy birth + cyclic active-set refinement + prune + neighbor shift
   std::vector<double> b_trial(m);
   std::vector<double> col_gain(p, 0.0);
@@ -386,18 +395,18 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         const double* mc = mu.data() + size_t(c) * n;
         double g = 0.0, h = 0.0;
         if (fid == 0) {
+          double c_wsq = (wt_mode == 2) ? 0.0 : col_wsq[j];
           for (int k = st; k < en; ++k) {
             int r = ii[k];
-            double wk = has_wt ? wp[r] : 1.0;
+            double wk = get_w(r, c);
             g += wk * u[k] * (yc[r] - mc[r]);
+            if (wt_mode == 2) c_wsq += wk * u[k] * u[k];
           }
-          if (g > 0.0) sc += (g * g / col_wsq[j]) * inv_phi[c];
+          if (g > 0.0 && c_wsq > 1e-18) sc += (g * g / c_wsq) * inv_phi[c];
         } else if (fid == 1) {
-          // Matched-filter Poisson residual score with floor max(mk, 0.5) so zero-baseline
-          // sweeps rank peak centers accurately by Pearson/Anscombe signal instead of 1/1e-10!
           for (int k = st; k < en; ++k) {
             int r = ii[k];
-            double wk = has_wt ? wp[r] : 1.0;
+            double wk = get_w(r, c);
             double mk = mc[r];
             double m_eff = std::max(0.5, mk);
             g += wk * u[k] * (yc[r] - mk) / m_eff;
@@ -408,7 +417,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           double th = th_vec[c];
           for (int k = st; k < en; ++k) {
             int r = ii[k];
-            double wk = has_wt ? wp[r] : 1.0;
+            double wk = get_w(r, c);
             double mk = mc[r];
             double vm = variance_fn(mk, fid, th);
             g += wk * u[k] * (yc[r] - mk) / vm;
@@ -449,8 +458,9 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
       if (overlap) continue;
       // Evaluate EXACT multichannel deviance gain for peak j in parallel across channels
       double total_gain = 0.0;
+      const int g_work = m * (pp[j + 1] - pp[j]);
 #ifdef _OPENMP
-#pragma omp parallel for reduction(+:total_gain) schedule(static) num_threads(nt) if(m >= 8)
+#pragma omp parallel for reduction(+:total_gain) schedule(static) num_threads(nt) if(g_work >= 16384 && m >= 8)
 #endif
       for (int c = 0; c < m; ++c) {
         double g_c = 0.0;
@@ -470,20 +480,17 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     // 3. Refine all active columns jointly across channels (lock-free OpenMP over channels!)
     refine_active(born > 0 ? 8 : 6);
 
-    // 3b. Neighbor-coupled 1-step alignment (j -> j +/- 1) on EVERY sweep!
-    // Refitting immediate active neighbors (within +/- 5 scans) jointly during the test
-    // lets overlapping peak pairs (e.g. scans 8 & 9) transfer mass and snap to exact positions!
+    // 3b. Neighbor-coupled 1-step alignment (j -> j +/- 1) on non-mandatory peaks!
     int shifted = 0;
-    {
+    if (sweep < 8) {
       std::vector<int> cur_act;
       for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) cur_act.push_back(j);
       std::vector<double> zeros_s(m, 0.0);
       for (int j : cur_act) {
         if (!active[j]) continue;
-        // Identify nearby active neighbors within +/- 5 scans
         std::vector<int> nbs;
         for (int t = std::max(0, j - 5); t <= std::min(p - 1, j + 5); ++t) {
-          if (t != j && active[t]) nbs.push_back(t);
+          if (t != j && active[t] && !fixed[t]) nbs.push_back(t);
         }
         int r_lo = std::max(0, first_row[j] - 2);
         int r_hi = std::min(n - 1, last_row[j] + 2);
@@ -491,17 +498,18 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           r_lo = std::min(r_lo, first_row[t]);
           r_hi = std::max(r_hi, last_row[t]);
         }
+        const int loc_work = m * (r_hi - r_lo + 1);
         auto local_dev = [&]() -> double {
           double dv = 0.0;
 #ifdef _OPENMP
-#pragma omp parallel for reduction(+:dv) schedule(static) num_threads(nt) if(m >= 8)
+#pragma omp parallel for reduction(+:dv) schedule(static) num_threads(nt) if(loc_work >= 16384 && m >= 8)
 #endif
           for (int c = 0; c < m; ++c) {
             const double* yc = yp + size_t(c) * n;
             const double* mc = mu.data() + size_t(c) * n;
             double dc = 0.0;
             for (int r = r_lo; r <= r_hi; ++r) {
-              double wk = has_wt ? wp[r] : 1.0;
+              double wk = get_w(r, c);
               dc += wk * unit_deviance(yc[r], mc[r], fid, th_vec[c]);
             }
             dv += dc * inv_phi[c];
@@ -518,28 +526,26 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         }
 
         int best_nb = -1;
-        double best_obj_s = dev_cur + unit_price[j] - 1e-2;
+        double best_obj_s = dev_cur + unit_price[j] - std::max(1e-2, 1e-4 * unit_price[j]);
         std::vector<double> best_b(m);
         std::vector<std::vector<double>> best_nb_b(nbs.size(), std::vector<double>(m));
         bool modified = false;
 
         for (int delta : {-1, 1}) {
           int cand_j = j + delta;
-          if (cand_j < 0 || cand_j >= p || active[cand_j] || col_sum[cand_j] <= 0.0) continue;
-          // Restore baseline state before testing cand_j
+          if (cand_j < 0 || cand_j >= p || active[cand_j] || fixed[cand_j] || col_sum[cand_j] <= 0.0) continue;
           if (modified) {
             for (size_t ni = 0; ni < nbs.size(); ++ni) apply_col(nbs[ni], nb_save[ni]);
           } else {
             apply_col(j, zeros_s);
             modified = true;
           }
-          // Jointly optimise {cand_j} U nbs for 3 fast parallel passes over channels
           std::vector<int> loc_set;
           loc_set.push_back(cand_j);
           for (int t : nbs) loc_set.push_back(t);
-          int n_passes = nbs.empty() ? 1 : (born == 0 ? 15 : 4);
+          int n_passes = nbs.empty() ? 1 : (born == 0 ? 8 : 3);
 #ifdef _OPENMP
-#pragma omp parallel for schedule(static) num_threads(nt) if(m >= 8)
+#pragma omp parallel for schedule(static) num_threads(nt) if(loc_work * n_passes >= 32768 && m >= 8)
 #endif
           for (int c = 0; c < m; ++c) {
             double* mc = mu.data() + size_t(c) * n;
@@ -568,7 +574,6 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
               for (int c = 0; c < m; ++c) best_nb_b[ni][c] = B[size_t(c) * p + nbs[ni]];
             }
           }
-          // Clear cand_j
           apply_col(cand_j, zeros_s);
         }
 
@@ -590,15 +595,15 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     int pruned = 0;
     std::vector<int> act_now;
     for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) act_now.push_back(j);
-    // Evaluate deletion gain for each active peak (and prune weakest non-overlapping first)
-    std::vector<std::pair<double, int>> act_gains;
-    act_gains.reserve(act_now.size());
-    for (int j : act_now) {
+    const int n_act_now = static_cast<int>(act_now.size());
+    std::vector<std::pair<double, int>> act_gains(n_act_now);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(nt) if(n_act_now >= 4)
+#endif
+    for (int ai = 0; ai < n_act_now; ++ai) {
+      int j = act_now[ai];
       double g_tot = 0.0;
       const int st = pp[j], en = pp[j + 1];
-#ifdef _OPENMP
-#pragma omp parallel for reduction(+:g_tot) schedule(static) num_threads(nt) if(m >= 8)
-#endif
       for (int c = 0; c < m; ++c) {
         double b_old = B[size_t(c) * p + j];
         if (b_old <= 0.0) continue;
@@ -607,13 +612,13 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         double gc = 0.0;
         for (int k = st; k < en; ++k) {
           int r = ii[k];
-          double wk = has_wt ? wp[r] : 1.0;
+          double wk = get_w(r, c);
           double m0 = std::max(1e-10, mc[r] - u[k] * b_old);
           gc += wk * (unit_deviance(yc[r], m0, fid, th_vec[c]) - unit_deviance(yc[r], mc[r], fid, th_vec[c]));
         }
         g_tot += gc * inv_phi[c];
       }
-      act_gains.emplace_back(g_tot, j);
+      act_gains[ai] = std::make_pair(g_tot, j);
     }
     std::sort(act_gains.begin(), act_gains.end());
     std::fill(row_locked.begin(), row_locked.end(), 0);
@@ -651,34 +656,33 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         }
         int r_lo = std::min(first_row[j1], first_row[j2]);
         int r_hi = std::max(last_row[j1], last_row[j2]);
-        // Current local deviance over [r_lo, r_hi]
+        const int m_work = m * (r_hi - r_lo + 1);
         double dev_pair = 0.0;
 #ifdef _OPENMP
-#pragma omp parallel for reduction(+:dev_pair) schedule(static) num_threads(nt) if(m >= 8)
+#pragma omp parallel for reduction(+:dev_pair) schedule(static) num_threads(nt) if(m_work >= 16384 && m >= 8)
 #endif
         for (int c = 0; c < m; ++c) {
           const double* yc = yp + size_t(c) * n;
           const double* mc = mu.data() + size_t(c) * n;
           double dc = 0.0;
           for (int r = r_lo; r <= r_hi; ++r) {
-            double wk = has_wt ? wp[r] : 1.0;
+            double wk = get_w(r, c);
             dc += wk * unit_deviance(yc[r], mc[r], fid, th_vec[c]);
           }
           dev_pair += dc * inv_phi[c];
         }
-        // Remove both and test merging into single candidate j_mid in {j1, (j1+j2)/2, j2}
         apply_col(j1, zeros);
         apply_col(j2, zeros);
         double dev_zero = 0.0;
 #ifdef _OPENMP
-#pragma omp parallel for reduction(+:dev_zero) schedule(static) num_threads(nt) if(m >= 8)
+#pragma omp parallel for reduction(+:dev_zero) schedule(static) num_threads(nt) if(m_work >= 16384 && m >= 8)
 #endif
         for (int c = 0; c < m; ++c) {
           const double* yc = yp + size_t(c) * n;
           const double* mc = mu.data() + size_t(c) * n;
           double dc = 0.0;
           for (int r = r_lo; r <= r_hi; ++r) {
-            double wk = has_wt ? wp[r] : 1.0;
+            double wk = get_w(r, c);
             dc += wk * unit_deviance(yc[r], mc[r], fid, th_vec[c]);
           }
           dev_zero += dc * inv_phi[c];
@@ -694,7 +698,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           if (col_sum[jm] <= 0.0) continue;
           double g_m = 0.0;
 #ifdef _OPENMP
-#pragma omp parallel for reduction(+:g_m) schedule(static) num_threads(nt) if(m >= 8)
+#pragma omp parallel for reduction(+:g_m) schedule(static) num_threads(nt) if(m_work >= 16384 && m >= 8)
 #endif
           for (int c = 0; c < m; ++c) {
             double gc = 0.0;
@@ -749,7 +753,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     const double* mc = mu.data() + size_t(c) * n;
     double dc = 0.0;
     for (int i = 0; i < n; ++i) {
-      double wk = has_wt ? wp[i] : 1.0;
+      double wk = get_w(i, c);
       dc += wk * unit_deviance(yc[i], mc[i], fid, th_vec[c]);
     }
     total_dev += dc * inv_phi[c];

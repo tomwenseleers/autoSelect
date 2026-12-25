@@ -212,7 +212,13 @@ gselect <- function(X, y = NULL, family = stats::gaussian(),
   n <- nrow(X)
   p_orig <- ncol(X)
   x_names <- colnames(X)
-  if (is.null(x_names)) x_names <- paste0("x", seq_len(p_orig))
+  if (is.null(x_names)) {
+    x_names <- paste0("x", seq_len(p_orig))
+  } else if (any(!nzchar(x_names)) || anyDuplicated(x_names)) {
+    blank <- is.na(x_names) | !nzchar(x_names)
+    x_names[blank] <- paste0("x", which(blank))
+    x_names <- make.unique(x_names)
+  }
 
   # Parse response y (vector, matrix, factor for multinomial, Surv for Cox)
   y_levels <- NULL
@@ -574,7 +580,8 @@ gselect <- function(X, y = NULL, family = stats::gaussian(),
   # ============================================================================
   use_sparse_deconv <- (is_sparse && nonnegative && fspec$link_id == 0L &&
                         fspec$id %in% c(0L, 1L, 3L, 5L) &&
-                        !is_gee && !has_na && G > 200L && all(group_sizes == 1L))
+                        !is_gee && !has_na && (G > 50L || (G >= 20L && m >= 8L)) &&
+                        all(group_sizes == 1L))
 
   if (use_sparse_deconv) {
     mand_cols <- which(group_id_work == 0L)
@@ -582,7 +589,7 @@ gselect <- function(X, y = NULL, family = stats::gaussian(),
     up_col <- numeric(p_work)
     sel_cols <- which(group_id_work > 0L)
     up_col[sel_cols] <- pen$unit_price[group_id_work[sel_cols]]
-    wt_vec <- if (ncol(wt) == 1L) as.numeric(wt[, 1L]) else numeric(0)
+    wt_vec <- if (ncol(wt) == 1L) as.numeric(wt[, 1L]) else as.numeric(wt)
     raw <- sparse_deconv_cpp(
       p_ptr = X_work@p, i_idx = X_work@i, x_val = X_work@x,
       Y = Y_fit, O = O_fit, wt = wt_vec,

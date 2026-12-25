@@ -137,6 +137,20 @@ test_that("High-dimensional ISIS and sparse multichannel Poisson deconvolution w
   matched <- sum(vapply(sdv$active, function(a) any(abs(f_dv$support - a) <= 1L), logical(1)))
   expect_gte(matched, 13L)
   expect_lte(length(f_dv$support), 18L)
+
+  # Sparse deconvolution with unnamed X + named mandatory background columns + n x m weights
+  B <- cbind(bg1 = rep(1, nrow(sdv$X)), bg2 = seq(0, 1, length.out = nrow(sdv$X)))
+  X_aug <- cbind(unname(sdv$X), B)
+  Y_bg <- sdv$Y + matrix(20, nrow(sdv$Y), ncol(sdv$Y))
+  W_mat <- matrix(1, nrow(sdv$Y), ncol(sdv$Y))
+  f_bg <- gselect(X_aug, Y_bg, family = poisson("identity"), weights = W_mat,
+                  intercept = FALSE, nonnegative = TRUE,
+                  always = ncol(sdv$X) + seq_len(ncol(B)),
+                  ic = "gic", ncores = 2L)
+  expect_equal(f_bg$engine, "sparse_deconv")
+  expect_true(all(Matrix::rowSums(f_bg$coefficients[ncol(sdv$X) + seq_len(ncol(B)), , drop = FALSE]) > 0))
+  matched_bg <- sum(vapply(sdv$active, function(a) any(abs(f_bg$support - a) <= 1L), logical(1)))
+  expect_gte(matched_bg, 12L)
 })
 
 test_that("Universal split validation, exact selective ray, data fission, and count thinning work", {
