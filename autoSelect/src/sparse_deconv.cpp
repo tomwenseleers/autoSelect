@@ -370,15 +370,16 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
 
   // Mode B: Grouped multichannel sparse deconvolution (shared support across all m channels!)
   // First fit any mandatory unpenalised background / baseline columns BEFORE peak birth!
-  {
-    bool any_fixed = false;
-    for (int j = 0; j < p; ++j) if (fixed[j] && col_sum[j] > 0.0) { any_fixed = true; break; }
-    if (any_fixed) refine_active(12);
-  }
+  bool any_fixed = false;
+  std::vector<int> fixed_cols;
+  for (int j = 0; j < p; ++j) if (fixed[j] && col_sum[j] > 0.0) { any_fixed = true; fixed_cols.push_back(j); }
+  if (any_fixed) refine_active(12);
+  bool tried_bg_lift = false;
   // Stage 1: Fast dirty-window greedy birth + cyclic active-set refinement + prune + neighbor shift
   std::vector<double> b_trial(m);
   std::vector<double> col_gain(p, 0.0);
   std::vector<unsigned char> dirty(p, 1);
+  int refine_moves_rounds = 0;
 
   for (int sweep = 0; sweep < max_sweeps; ++sweep) {
     // 1. Fast screen all dirty/inactive columns using exact 1-step positive score (parallel over j!)
@@ -482,16 +483,27 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
 
     // 3b. Neighbor-coupled 1-step alignment (j -> j +/- 1) on non-mandatory peaks!
     int shifted = 0;
-    if (sweep < 8) {
+    if (sweep < 8 || (born == 0 && refine_moves_rounds < 2)) {
       std::vector<int> cur_act;
       for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) cur_act.push_back(j);
       std::vector<double> zeros_s(m, 0.0);
       for (int j : cur_act) {
         if (!active[j]) continue;
-        std::vector<int> nbs;
-        for (int t = std::max(0, j - 5); t <= std::min(p - 1, j + 5); ++t) {
-          if (t != j && active[t] && !fixed[t]) nbs.push_back(t);
+        // Include overlapping active non-mandatory neighbors (up to 6 closest by |t - j|)
+        std::vector<std::pair<int, int>> nb_dist;
+        for (int t : cur_act) {
+          if (t == j || !active[t] || fixed[t]) continue;
+          if (first_row[t] <= last_row[j] && last_row[t] >= first_row[j]) {
+            nb_dist.push_back({std::abs(t - j), t});
+          }
         }
+        if (nb_dist.size() > 6) {
+          std::partial_sort(nb_dist.begin(), nb_dist.begin() + 6, nb_dist.end());
+          nb_dist.resize(6);
+        }
+        std::vector<int> nbs;
+        nbs.reserve(nb_dist.size());
+        for (auto& pr : nb_dist) nbs.push_back(pr.second);
         int r_lo = std::max(0, first_row[j] - 2);
         int r_hi = std::min(n - 1, last_row[j] + 2);
         for (int t : nbs) {
@@ -543,7 +555,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           std::vector<int> loc_set;
           loc_set.push_back(cand_j);
           for (int t : nbs) loc_set.push_back(t);
-          int n_passes = nbs.empty() ? 1 : (born == 0 ? 8 : 3);
+          int n_passes = nbs.empty() ? 1 : (born == 0 ? 14 : 4);
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static) num_threads(nt) if(loc_work * n_passes >= 32768 && m >= 8)
 #endif
@@ -642,7 +654,8 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
 
     // 5. Adjacent peak merge (j1, j2 with |j2 - j1| <= 3): collapse split peaks whenever merging lowers Q!
     int merged = 0;
-    if (born == 0) {
+    if (born == 0 && refine_moves_rounds < 2) {
+      ++refine_moves_rounds;
       std::vector<int> cur_act;
       for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) cur_act.push_back(j);
       for (size_t idx = 0; idx + 1 < cur_act.size(); ++idx) {
@@ -724,7 +737,374 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           apply_col(j2, b2);
         }
       }
-      if (merged > 0) refine_active(6);
+
+      // 5b. 3-to-2 bracket collapse: replace {j1, j2, j3} (j3 - j1 <= 6) with {c1, c2}
+      // whenever greedy birth bracketed 2 true peaks with 3 atoms (e.g. {158, 160, 162} -> {159, 161}).
+      std::vector<int> cur3;
+      for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) cur3.push_back(j);
+      for (size_t idx = 0; idx + 2 < cur3.size(); ++idx) {
+        int j1 = cur3[idx], j2 = cur3[idx + 1], j3 = cur3[idx + 2];
+        if (!active[j1] || !active[j2] || !active[j3]) continue;
+        if ((j3 - j1) > 6 || (j2 - j1) > 3 || (j3 - j2) > 3) continue;
+        int c1 = (j1 + j2) / 2;
+        if (c1 == j1) c1 = j1 + 1;
+        int c2 = (j2 + j3 + 1) / 2;
+        if (c2 == j3) c2 = j3 - 1;
+        if (c1 >= c2 || c1 <= 0 || c2 >= p) continue;
+        if ((c1 != j1 && c1 != j2 && c1 != j3 && (active[c1] || fixed[c1])) ||
+            (c2 != j1 && c2 != j2 && c2 != j3 && (active[c2] || fixed[c2]))) continue;
+        if (col_sum[c1] <= 0.0 || col_sum[c2] <= 0.0) continue;
+
+        // Collect overlapping neighbors
+        int r_lo = std::min({first_row[j1], first_row[j2], first_row[j3], first_row[c1], first_row[c2]});
+        int r_hi = std::max({last_row[j1], last_row[j2], last_row[j3], last_row[c1], last_row[c2]});
+        std::vector<int> nbs3;
+        for (int t : cur3) {
+          if (t == j1 || t == j2 || t == j3 || !active[t]) continue;
+          if (first_row[t] <= r_hi && last_row[t] >= r_lo) {
+            nbs3.push_back(t);
+            r_lo = std::min(r_lo, first_row[t]);
+            r_hi = std::max(r_hi, last_row[t]);
+          }
+        }
+        const int work3 = m * (r_hi - r_lo + 1);
+        auto dev3 = [&]() -> double {
+          double dv = 0.0;
+#ifdef _OPENMP
+#pragma omp parallel for reduction(+:dv) schedule(static) num_threads(nt) if(work3 >= 16384 && m >= 8)
+#endif
+          for (int c = 0; c < m; ++c) {
+            const double* yc = yp + size_t(c) * n;
+            const double* mc = mu.data() + size_t(c) * n;
+            double dc = 0.0;
+            for (int r = r_lo; r <= r_hi; ++r) {
+              double wk = get_w(r, c);
+              dc += wk * unit_deviance(yc[r], mc[r], fid, th_vec[c]);
+            }
+            dv += dc * inv_phi[c];
+          }
+          return dv;
+        };
+        double dev_old = dev3();
+        std::vector<double> b1(m), b2(m), b3(m);
+        for (int c = 0; c < m; ++c) {
+          b1[c] = B[size_t(c) * p + j1];
+          b2[c] = B[size_t(c) * p + j2];
+          b3[c] = B[size_t(c) * p + j3];
+        }
+        std::vector<std::vector<double>> nb3_save(nbs3.size(), std::vector<double>(m));
+        for (size_t ni = 0; ni < nbs3.size(); ++ni)
+          for (int c = 0; c < m; ++c) nb3_save[ni][c] = B[size_t(c) * p + nbs3[ni]];
+
+        apply_col(j1, zeros);
+        apply_col(j2, zeros);
+        apply_col(j3, zeros);
+        std::vector<int> loc3 = {c1, c2};
+        for (int t : nbs3) loc3.push_back(t);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(nt) if(work3 * 16 >= 32768 && m >= 8)
+#endif
+        for (int c = 0; c < m; ++c) {
+          double* mc = mu.data() + size_t(c) * n;
+          double* bc = B.data() + size_t(c) * p;
+          for (int pass = 0; pass < 18; ++pass) {
+            for (int col : loc3) {
+              double bo = bc[col], dm = 0.0;
+              double bn = opt_1d(col, c, bo, dm);
+              double df = bn - bo;
+              if (std::abs(df) > 1e-12) {
+                bc[col] = bn;
+                for (int k = pp[col]; k < pp[col + 1]; ++k)
+                  mc[ii[k]] = std::max(1e-10, mc[ii[k]] + u[k] * df);
+              }
+            }
+          }
+        }
+        double dev_new = dev3();
+        double obj_old = dev_old + unit_price[j1] + unit_price[j2] + unit_price[j3] + delta_size_drop(n_active);
+        double obj_new = dev_new + unit_price[c1] + unit_price[c2];
+        if (obj_new < obj_old - 1e-4) {
+          active[j1] = 0; active[j2] = 0; active[j3] = 0;
+          active[c1] = 1; active[c2] = 1;
+          --n_active;
+          ++merged;
+        } else {
+          apply_col(c1, zeros);
+          apply_col(c2, zeros);
+          apply_col(j1, b1);
+          apply_col(j2, b2);
+          apply_col(j3, b3);
+          for (size_t ni = 0; ni < nbs3.size(); ++ni) apply_col(nbs3[ni], nb3_save[ni]);
+        }
+      }
+
+      // 5c. Coupled pair shift: simultaneously shift close pairs {j1, j2} -> {j1+d, j2+d} (d in {-1, +1})
+      std::vector<int> cur2;
+      for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) cur2.push_back(j);
+      for (size_t idx = 0; idx + 1 < cur2.size(); ++idx) {
+        int j1 = cur2[idx], j2 = cur2[idx + 1];
+        if (!active[j1] || !active[j2] || (j2 - j1) > 4) continue;
+        int r_lo = std::max(0, std::min(first_row[j1], first_row[j2]) - 2);
+        int r_hi = std::min(n - 1, std::max(last_row[j1], last_row[j2]) + 2);
+        std::vector<int> nbs2;
+        for (int t : cur2) {
+          if (t == j1 || t == j2 || !active[t]) continue;
+          if (first_row[t] <= r_hi && last_row[t] >= r_lo) {
+            nbs2.push_back(t);
+            r_lo = std::min(r_lo, first_row[t]);
+            r_hi = std::max(r_hi, last_row[t]);
+          }
+        }
+        const int work2 = m * (r_hi - r_lo + 1);
+        auto dev2 = [&]() -> double {
+          double dv = 0.0;
+#ifdef _OPENMP
+#pragma omp parallel for reduction(+:dv) schedule(static) num_threads(nt) if(work2 >= 16384 && m >= 8)
+#endif
+          for (int c = 0; c < m; ++c) {
+            const double* yc = yp + size_t(c) * n;
+            const double* mc = mu.data() + size_t(c) * n;
+            double dc = 0.0;
+            for (int r = r_lo; r <= r_hi; ++r) {
+              double wk = get_w(r, c);
+              dc += wk * unit_deviance(yc[r], mc[r], fid, th_vec[c]);
+            }
+            dv += dc * inv_phi[c];
+          }
+          return dv;
+        };
+        double dev_old = dev2();
+        std::vector<double> b1(m), b2(m);
+        for (int c = 0; c < m; ++c) { b1[c] = B[size_t(c) * p + j1]; b2[c] = B[size_t(c) * p + j2]; }
+        std::vector<std::vector<double>> nb2_save(nbs2.size(), std::vector<double>(m));
+        for (size_t ni = 0; ni < nbs2.size(); ++ni)
+          for (int c = 0; c < m; ++c) nb2_save[ni][c] = B[size_t(c) * p + nbs2[ni]];
+
+        int best_d = 0;
+        double best_obj2 = dev_old + unit_price[j1] + unit_price[j2] - std::max(1e-2, 1e-4 * (unit_price[j1] + unit_price[j2]));
+        std::vector<double> best_b1(m), best_b2(m);
+        std::vector<std::vector<double>> best_nb2(nbs2.size(), std::vector<double>(m));
+        bool touched2 = false;
+        for (int d : {-1, 1}) {
+          int c1 = j1 + d, c2 = j2 + d;
+          if (c1 < 0 || c2 >= p) continue;
+          if ((c1 != j1 && c1 != j2 && (active[c1] || fixed[c1])) ||
+              (c2 != j1 && c2 != j2 && (active[c2] || fixed[c2]))) continue;
+          if (col_sum[c1] <= 0.0 || col_sum[c2] <= 0.0) continue;
+          if (touched2) {
+            for (size_t ni = 0; ni < nbs2.size(); ++ni) apply_col(nbs2[ni], nb2_save[ni]);
+          } else {
+            apply_col(j1, zeros); apply_col(j2, zeros); touched2 = true;
+          }
+          std::vector<int> loc2 = {c1, c2};
+          for (int t : nbs2) loc2.push_back(t);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(nt) if(work2 * 16 >= 32768 && m >= 8)
+#endif
+          for (int c = 0; c < m; ++c) {
+            double* mc = mu.data() + size_t(c) * n;
+            double* bc = B.data() + size_t(c) * p;
+            for (int pass = 0; pass < 16; ++pass) {
+              for (int col : loc2) {
+                double bo = bc[col], dm = 0.0;
+                double bn = opt_1d(col, c, bo, dm);
+                double df = bn - bo;
+                if (std::abs(df) > 1e-12) {
+                  bc[col] = bn;
+                  for (int k = pp[col]; k < pp[col + 1]; ++k)
+                    mc[ii[k]] = std::max(1e-10, mc[ii[k]] + u[k] * df);
+                }
+              }
+            }
+          }
+          double obj_c = dev2() + unit_price[c1] + unit_price[c2];
+          if (obj_c < best_obj2) {
+            best_obj2 = obj_c; best_d = d;
+            for (int c = 0; c < m; ++c) { best_b1[c] = B[size_t(c) * p + c1]; best_b2[c] = B[size_t(c) * p + c2]; }
+            for (size_t ni = 0; ni < nbs2.size(); ++ni)
+              for (int c = 0; c < m; ++c) best_nb2[ni][c] = B[size_t(c) * p + nbs2[ni]];
+          }
+          apply_col(c1, zeros); apply_col(c2, zeros);
+        }
+        if (best_d != 0) {
+          active[j1] = 0; active[j2] = 0;
+          active[j1 + best_d] = 1; active[j2 + best_d] = 1;
+          apply_col(j1 + best_d, best_b1); apply_col(j2 + best_d, best_b2);
+          for (size_t ni = 0; ni < nbs2.size(); ++ni) apply_col(nbs2[ni], best_nb2[ni]);
+          ++merged;
+        } else if (touched2) {
+          apply_col(j1, b1); apply_col(j2, b2);
+          for (size_t ni = 0; ni < nbs2.size(); ++ni) apply_col(nbs2[ni], nb2_save[ni]);
+        }
+      }
+      if (merged > 0) refine_active(10);
+
+      // 5d. Mandatory-background floor-transfer move:
+      // If mandatory baseline/background columns are present alongside sparse peaks,
+      // early peak births can temporarily drive the baseline below the true floor and
+      // spawn a "carpet" of redundant baseline peaks that single-column pruning cannot
+      // remove while the baseline is held fixed. Try lifting mandatory columns to the
+      // local lower-envelope floor, collapsing redundant peaks, refitting jointly, and
+      // accept ONLY if the exact full penalised deviance Q strictly decreases.
+      if (any_fixed && !tried_bg_lift && n_active > 0 && n >= 16) {
+        tried_bg_lift = true;
+        auto eval_full_Q = [&]() -> double {
+          double dv = 0.0;
+#ifdef _OPENMP
+#pragma omp parallel for reduction(+:dv) schedule(static) num_threads(nt) if(m >= 4)
+#endif
+          for (int c = 0; c < m; ++c) {
+            const double* yc = yp + size_t(c) * n;
+            const double* mc = mu.data() + size_t(c) * n;
+            double dc = 0.0;
+            for (int i = 0; i < n; ++i) {
+              double wk = get_w(i, c);
+              dc += wk * unit_deviance(yc[i], mc[i], fid, th_vec[c]);
+            }
+            dv += dc * inv_phi[c];
+          }
+          double pn = size_cost[std::min(n_active, static_cast<int>(size_cost.size()) - 1)];
+          for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) pn += unit_price[j];
+          return dv + pn;
+        };
+
+        const double Q_before = eval_full_Q();
+        std::vector<unsigned char> act_save = active;
+        int n_act_save = n_active;
+        std::vector<double> B_save = B;
+        std::vector<double> mu_save = mu;
+
+        // Build per-channel O(n) local 20th-percentile lower envelope and fit mandatory columns to it
+        const int n_bins = std::max(1, std::min(32, n / 25));
+        std::vector<int> act_peaks;
+        act_peaks.reserve(n_active);
+        for (int j = 0; j < p; ++j) if (active[j] && !fixed[j]) act_peaks.push_back(j);
+
+        // Reset trial state: fit mandatory columns alone on quiet rows (Y <= local 20th pct)
+        std::fill(B.begin(), B.end(), 0.0);
+        for (size_t idx = 0; idx < size_t(n) * m; ++idx) mu[idx] = std::max(1e-10, op[idx]);
+
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(nt) if(m >= 4)
+#endif
+        for (int c = 0; c < m; ++c) {
+          const double* yc = yp + size_t(c) * n;
+          const double* oc = op + size_t(c) * n;
+          double* mc = mu.data() + size_t(c) * n;
+          double* bc = B.data() + size_t(c) * p;
+
+          // Compute bin-wise 20th percentiles of (y - offset)
+          std::vector<double> bin_q(n_bins), bin_pos(n_bins);
+          std::vector<double> buf;
+          for (int bi = 0; bi < n_bins; ++bi) {
+            int r0 = (bi * n) / n_bins;
+            int r1 = ((bi + 1) * n) / n_bins;
+            buf.clear();
+            buf.reserve(r1 - r0);
+            for (int r = r0; r < r1; ++r) buf.push_back(std::max(0.0, yc[r] - oc[r]));
+            size_t kq = buf.size() / 5;
+            std::nth_element(buf.begin(), buf.begin() + kq, buf.end());
+            bin_q[bi] = buf[kq];
+            bin_pos[bi] = 0.5 * (r0 + r1 - 1);
+          }
+          std::vector<double> y_low(n);
+          for (int r = 0; r < n; ++r) {
+            double qv = bin_q[0];
+            if (n_bins > 1) {
+              if (r <= bin_pos[0]) qv = bin_q[0];
+              else if (r >= bin_pos[n_bins - 1]) qv = bin_q[n_bins - 1];
+              else {
+                int bi = 0;
+                while (bi + 1 < n_bins && bin_pos[bi + 1] < r) ++bi;
+                double t = (r - bin_pos[bi]) / std::max(1.0, bin_pos[bi + 1] - bin_pos[bi]);
+                qv = (1.0 - t) * bin_q[bi] + t * bin_q[bi + 1];
+              }
+            }
+            y_low[r] = oc[r] + std::min(std::max(0.0, yc[r] - oc[r]), qv);
+          }
+
+          // Fit mandatory columns to y_low via damped nonnegative multiplicative/Newton updates
+          for (int pass = 0; pass < 15; ++pass) {
+            for (int jf : fixed_cols) {
+              const int st = pp[jf], en = pp[jf + 1];
+              double b_old = bc[jf];
+              double num = 0.0, den = 0.0;
+              for (int k = st; k < en; ++k) {
+                int r = ii[k];
+                double wk = get_w(r, c);
+                double m0 = std::max(1e-10, mc[r] - u[k] * b_old);
+                if (fid == 0) {
+                  num += wk * u[k] * (y_low[r] - m0);
+                  den += wk * u[k] * u[k];
+                } else {
+                  double target = std::max(0.0, y_low[r] - m0);
+                  num += wk * u[k] * target;
+                  den += wk * u[k] * u[k];
+                }
+              }
+              double b_new = (num > 0.0 && den > 1e-18) ? (num / den) : 0.0;
+              double df = b_new - b_old;
+              if (std::abs(df) > 1e-12) {
+                bc[jf] = b_new;
+                for (int k = st; k < en; ++k) mc[ii[k]] = std::max(1e-10, mc[ii[k]] + u[k] * df);
+              }
+            }
+          }
+
+          // Hold lifted mandatory baseline fixed and refit active peaks from scratch -> carpet peaks drop to 0!
+          for (int pass = 0; pass < 10; ++pass) {
+            for (int j : act_peaks) {
+              double bo = bc[j], dm = 0.0;
+              double bn = opt_1d(j, c, bo, dm);
+              double df = bn - bo;
+              if (std::abs(df) > 1e-12) {
+                bc[j] = bn;
+                for (int k = pp[j]; k < pp[j + 1]; ++k)
+                  mc[ii[k]] = std::max(1e-10, mc[ii[k]] + u[k] * df);
+              }
+            }
+          }
+        }
+
+        // Drop peaks that collapsed to zero or fall below deletion penalty under the lifted baseline
+        for (int j : act_peaks) {
+          double g_tot = 0.0, b_max = 0.0;
+          const int st = pp[j], en = pp[j + 1];
+          for (int c = 0; c < m; ++c) {
+            double b_old = B[size_t(c) * p + j];
+            if (b_old > b_max) b_max = b_old;
+            if (b_old <= 0.0) continue;
+            const double* yc = yp + size_t(c) * n;
+            const double* mc = mu.data() + size_t(c) * n;
+            double gc = 0.0;
+            for (int k = st; k < en; ++k) {
+              int r = ii[k];
+              double wk = get_w(r, c);
+              double m0 = std::max(1e-10, mc[r] - u[k] * b_old);
+              gc += wk * (unit_deviance(yc[r], m0, fid, th_vec[c]) - unit_deviance(yc[r], mc[r], fid, th_vec[c]));
+            }
+            g_tot += gc * inv_phi[c];
+          }
+          double thresh = unit_price[j] + delta_size_drop(n_active);
+          if (b_max <= 1e-10 || g_tot < thresh) {
+            active[j] = 0;
+            --n_active;
+            apply_col(j, zeros);
+          }
+        }
+
+        // Jointly refine surviving active peaks and mandatory columns
+        refine_active(25);
+        const double Q_after = eval_full_Q();
+        if (Q_after < Q_before - 1e-4) {
+          ++merged; // trigger another sweep to polish/birth any newly exposed peaks
+        } else {
+          active = std::move(act_save);
+          n_active = n_act_save;
+          B = std::move(B_save);
+          mu = std::move(mu_save);
+        }
+      }
     }
 
     // Mark dirty columns for next sweep
@@ -741,7 +1121,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
   }
 
   // Final tight refinement on active set
-  refine_active(12);
+  refine_active(40);
 
   // Compute exact final scaled deviance in parallel over channels
   double total_dev = 0.0;

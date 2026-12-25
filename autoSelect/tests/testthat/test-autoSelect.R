@@ -151,6 +151,31 @@ test_that("High-dimensional ISIS and sparse multichannel Poisson deconvolution w
   expect_true(all(Matrix::rowSums(f_bg$coefficients[ncol(sdv$X) + seq_len(ncol(B)), , drop = FALSE]) > 0))
   matched_bg <- sum(vapply(sdv$active, function(a) any(abs(f_bg$support - a) <= 1L), logical(1)))
   expect_gte(matched_bg, 12L)
+
+  # Tight overlapping asymmetric peaks (exercises 3-to-2 bracket collapse & coupled pair shifts)
+  set.seed(603L)
+  n_t <- 200L
+  x_k <- seq(-12, 12)
+  g_asym <- ifelse(x_k <= 0, dnorm(x_k, 0, 1.5), dnorm(x_k, 0, 3.0))
+  g_asym <- g_asym / sum(g_asym)
+  i_idx <- integer(); j_idx <- integer(); v_idx <- numeric()
+  for (col in seq_len(n_t)) {
+    rows <- col + x_k
+    ok <- rows >= 1L & rows <= n_t
+    i_idx <- c(i_idx, rows[ok]); j_idx <- c(j_idx, rep(col, sum(ok))); v_idx <- c(v_idx, g_asym[ok])
+  }
+  X_asym <- Matrix::sparseMatrix(i = i_idx, j = j_idx, x = v_idx, dims = c(n_t, n_t))
+  true_loc <- c(25L, 28L, 60L, 62L, 95L, 97L, 140L, 142L, 170L, 173L)
+  B_true <- matrix(0, n_t, 3L)
+  B_true[true_loc, ] <- matrix(runif(length(true_loc) * 3L, 800, 3000), length(true_loc), 3L)
+  mu_asym <- as.matrix(X_asym %*% B_true)
+  Y_asym <- matrix(rpois(length(mu_asym), mu_asym), n_t, 3L)
+  f_asym <- gselect(X_asym, Y_asym, family = poisson("identity"),
+                    intercept = FALSE, nonnegative = TRUE, ic = "gic", ncores = 2L)
+  expect_equal(f_asym$engine, "sparse_deconv")
+  exact_hits <- sum(true_loc %in% f_asym$support)
+  expect_gte(exact_hits, 9L)
+  expect_lte(length(f_asym$support), 11L)
 })
 
 test_that("Universal split validation, exact selective ray, data fission, and count thinning work", {
