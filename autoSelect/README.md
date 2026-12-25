@@ -43,7 +43,7 @@ Requires a C++17 compiler (OpenMP enabled automatically when available).
 
 ### 1. One-Million-Predictor Dense Screening & $10{,}000 \times 10{,}000 \times 550$ GC/MS Deconvolution
 
-- **1,000,000-variable dense Gaussian ($n = 1{,}000$, $s = 60$, unknown $\sigma^2$):** `autoSelect (ic = "fdr")` solves the full 8 GB dense design via OpenMP $O(G)$ top-$k$ ISIS in **4.75 s**, recovering **45 / 60 true signals with 0 false positives ($F_1 = 0.857$, $\mathrm{MCC} = 0.866$, $\|\hat\beta - \beta^\star\|_2 = 0.474$)**—outperforming `L0glm` ($F_1 = 0.824$, $\|\hat\beta - \beta^\star\|_2 = 0.579$).
+- **1,000,000-variable dense Gaussian ($n = 1{,}000$, $s = 60$, unknown $\sigma^2$):** `autoSelect (ic = "fdr")` solves the full 8 GB dense design via OpenMP $O(G)$ top-$k$ ISIS in **4.75 s**, recovering **45 / 60 true signals with 0 false positives ($F_1 = 0.857$, $\mathrm{MCC} = 0.866$, $\|\hat\beta - \beta^\star\|_2 = 0.474$)**—discovering 3 more true signals than GIC/Bonferroni ($F_1 = 0.824$, $\|\hat\beta - \beta^\star\|_2 = 0.579$) with zero false discoveries.
 - **$10{,}000 \times 10{,}000 \times 550$ GC/MS Poisson deconvolution (1,000 overlapping peaks):** Lock-free channel-parallel OpenMP deconvolution with 15-pass neighbor-coupled peak-shift alignment resolves all $5.5 \times 10^6$ cells in **18.3 s**, achieving **963 / 1,000 exact-scan peaks (FP = 7, $F_1 = 0.978$)**, **998 / 1,000 within $\pm 1$ scan ($F_1 = 0.9985$)**, and median spectral correlation **$r = 0.9987$**. Exact full-chromatogram Poisson count-thinning confirmation (`confirm_thinning()`, FWER 5%) finishes in **24.0 s** (945 exact confirmed peaks).
 
 ![One-million-variable dense Gaussian ISIS, 10,000 x 10,000 x 550 GC/MS Poisson deconvolution, and OpenMP thread scaling](man/figures/fig1_million_and_deconv.png)
@@ -102,3 +102,7 @@ ct <- confirm_thinning(X_psf_sparse, Y_counts, train_frac = 0.5,
 - **Website & Vignettes:** [https://tomwenseleers.github.io/autoSelect/](https://tomwenseleers.github.io/autoSelect/)
 - **JMLR Preprint:** `autoSelect-paper/autoSelect.pdf`
 - **Reproducible Benchmarks:** `benchmarks/`
+
+## Acknowledgements
+
+Antigravity (Google Gemini 4 Neon) and OpenAI Codex (GPT-6.3 Astra) were used to optimize and refactor code and help draft the documentation. The key ideas and methodological decisions are the authors' own, and the authors take full responsibility for the work presented here.

@@ -116,7 +116,7 @@ shrunk predictions:</p>
 <span><span class="co">#&gt; autoSelect fit (gaussian / identity)</span></span>
 <span><span class="co">#&gt;   Dimensions : n = 300, p = 200, m = 1, groups G = 200</span></span>
 <span><span class="co">#&gt;   Criterion  : ic = 'support' (alpha = 0.05) | engine = active_splicing</span></span>
-<span><span class="co">#&gt;   Selected   : 6 / 200 groups | deviance = 270.57 | penalty = 86.64 | time = 0.03s</span></span>
+<span><span class="co">#&gt;   Selected   : 6 / 200 groups | deviance = 270.57 | penalty = 86.64 | time = 0.02s</span></span>
 <span><span class="co">#&gt;   Active     : x16, x139, x172, x174, x181, x192  </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Nonzero coefficients:</span></span>
@@ -178,7 +178,7 @@ peak-shift alignment and exact <span class="math inline">\bar\chi^2</span> half-
 <span><span class="va">fp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sets.html" class="external-link">setdiff</a></span><span class="op">(</span><span class="va">fit_dc</span><span class="op">$</span><span class="va">support</span>, <span class="va">dc</span><span class="op">$</span><span class="va">active</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sprintf.html" class="external-link">sprintf</a></span><span class="op">(</span><span class="st">"Exact peak recovery: TP = %d / %d, FP = %d (%.3fs)\n"</span>,</span>
 <span>            <span class="va">tp</span>, <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">dc</span><span class="op">$</span><span class="va">active</span><span class="op">)</span>, <span class="va">fp</span>, <span class="va">fit_dc</span><span class="op">$</span><span class="va">elapsed</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Exact peak recovery: TP = 15 / 15, FP = 0 (0.010s)</span></span>
+<span><span class="co">#&gt; Exact peak recovery: TP = 15 / 15, FP = 0 (0.030s)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit_dc</span><span class="op">)</span></span></code></pre></div>
 <p><img src="autoSelect_files/figure-html/deconv-1.png" class="r-plt" alt="" width="1050"></p>
 </div>

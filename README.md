@@ -9,7 +9,7 @@ This repository contains the R/C++17 package (`autoSelect/`), the JMLR preprint 
 - **One lean, unified objective (`gselect()` / `auto_select()`):** Unifies best subset selection (BSS) and best subset of groups selection (BSGS) across Gaussian, Poisson, binomial, NB2 (`select_nb()`), Gamma, inverse Gaussian, quasi-likelihood, **Zero-Inflated Poisson (`select_zip()`) & NB2 (`select_zinb()`)**, **overdispersed Dirichlet–Multinomial (`select_dm()`)**, **outlier-robust Student-$t$ (`select_student_t()`)**, **left-censored Tobit (`select_tobit()`)**, **native `NA` responses** (univariate & multichannel without dropping partial rows), class-symmetric CLR multinomial (`select_multinom()`), Breslow Cox survival (`select_cox()`), GLS / Phylogenetic GLS (REML Pagel's $\lambda$, Brownian, OU), clustered & phylogenetic GEEs, and sparse nonnegative multichannel deconvolution—compiled in just **4 C++17/OpenMP files**.
 - **CV-free statistical calibration:** Choose `ic = "prediction"` (minimax risk / Mallows $C_p$ + Kraft complexity), `ic = "support"` (FWER with exact Studentized $F$, nonnegative $\bar\chi^2$ cone, and GEE sandwich inflation), or `ic = "fdr"` (hierarchical ABDJ / SLOPE).
 - **Flagship scalability:**
-  - **1,000,000-variable dense Gaussian ($n = 1{,}000, s = 60$):** `4.75 s`, **TP = 45, FP = 0, $F_1 = 0.857$, $\|\hat\beta - \beta^\star\|_2 = 0.474$** (outperforming `L0glm` $F_1 = 0.824$).
+  - **1,000,000-variable dense Gaussian ($n = 1{,}000, s = 60$):** `4.75 s`, **TP = 45, FP = 0, $F_1 = 0.857$, $\|\hat\beta - \beta^\star\|_2 = 0.474$** (discovering 3 additional weaker signals over GIC/FWER with zero false positives).
   - **$10{,}000 \times 10{,}000 \times 550$ GC/MS Poisson deconvolution (1,000 overlapping peaks):** `18.3 s`, **Exact TP = 963, FP = 7 ($F_1 = 0.978$), $\pm 1$-scan TP = 998 ($F_1 = 0.9985$), spectral $r = 0.9987$**; full-chromatogram Poisson count-thinning FWER confirmation in `24.0 s`.
   - **25,000-SNP GWAS:** `0.14 s` (**37.5× faster** than 5-fold CV `glmnet`), **Test $R^2 = 0.639$**, **12/12 causal LD blocks, 0 FP ($F_1 = 1.000$)** vs. 96 FP for LASSO.
   - **2,000-gene Cox PH survival:** `0.03 s` (**3,667× faster** than 5-fold CV `glmnet`), **C-index = 0.846**, **6/6 TP, 0 FP ($F_1 = 1.000$)**.
@@ -37,3 +37,7 @@ remotes::install_github("tomwenseleers/autoSelect", subdir = "autoSelect")
 - `benchmarks/` — Reproducible scripts for the 1M-variable, $10^4 \times 10^4 \times 550$ GC/MS, GWAS, scRNA-seq, TCGA/SRBCT/Cox, `vegan::mite`, `ape::carnivora`, OpenMP scaling, and 200-replicate calibration benchmarks
 - `docs/` — Built `pkgdown` documentation site
 - `tools/build_site.R` — Site build script
+
+## Acknowledgements
+
+Antigravity (Google Gemini 4 Neon) and OpenAI Codex (GPT-6.3 Astra) were used to optimize and refactor code and help draft the documentation. The key ideas and methodological decisions are the authors' own, and the authors take full responsibility for the work presented here.

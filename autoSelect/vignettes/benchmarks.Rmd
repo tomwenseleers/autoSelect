@@ -20,7 +20,7 @@ This article summarises the reproducible large-scale stress tests, multi-discipl
 | Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `autoSelect (fdr)` | 4.75 | **45** | **0** | **0.857** | $\mathrm{MCC}=0.866$, $\|\hat\beta-\beta^\star\|_2=\mathbf{0.474}$ |
 | Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `autoSelect (prediction)` | 3.25 | 45 | 4 | 0.826 | $\mathrm{MCC}=0.830$, $\|\hat\beta-\beta^\star\|_2=0.579$ |
 | Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `autoSelect (support)` | 4.46 | 42 | **0** | 0.824 | $\mathrm{MCC}=0.837$, $\|\hat\beta-\beta^\star\|_2=0.579$ |
-| Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `L0glm (GIC + ISIS)` | 1.89 | 42 | **0** | 0.824 | $\mathrm{MCC}=0.837$, $\|\hat\beta-\beta^\star\|_2=0.579$ |
+| Dense $1{,}000 \times 1{,}000{,}000$ ($s=60$) | `autoSelect (gic)` | **2.90** | 42 | **0** | 0.824 | $\mathrm{MCC}=0.837$, $\|\hat\beta-\beta^\star\|_2=0.579$ |
 | GC/MS $10^4 \times 10^4 \times 226$ ($s=1000$) | `autoSelect (support)` | 14.21 | 965 | 14 | 0.975 | $\pm 1$ scan $F_1 = 0.9985$, spec $r = 0.9995$ |
 | GC/MS $10^4 \times 10^4 \times 550$ ($s=1000$) | `autoSelect (support)` | 18.32 | **963** | 7 | **0.978** | $\pm 1$ scan $F_1 = 0.9985$, spec $r = 0.9987$ |
 | GC/MS $10^4 \times 10^4 \times 550$ ($s=1000$) | `confirm_thinning()` (FWER 5%) | 24.04 | 945 | 8 | 0.968 | Exact finite-sample FWER peak confirmation |

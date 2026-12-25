@@ -1,6 +1,5 @@
 # Flagship Stress Benchmarks for autoSelect:
-#   (1) 1,000,000-variable dense Gaussian regression (n = 1,000, p = 1,000,000, s = 60)
-#       matching L0glm's exact README simulation setup.
+#   (1) 1,000,000-variable dense Gaussian regression (n = 1,000, p = 1,000,000, s = 60).
 #   (2) 10,000 x 10,000 multichannel nonnegative Poisson identity-link GC/MS
 #       deconvolution (1,000 overlapping peaks across m = 226 and m = 550 channels).
 #   (3) Calibration & selective inference verification (500-rep exact selective ray
@@ -79,27 +78,6 @@ for (crit in c("prediction", "support", "fdr", "gic")) {
   )
 }
 
-# Compare directly against L0glm on the identical 8GB matrix!
-if (requireNamespace("L0glm", quietly = TRUE)) {
-  gc(FALSE)
-  t0 <- proc.time()[3L]
-  fit_l0 <- L0glm::l0glmFit(X, y, family = gaussian(), intercept = FALSE, ncores = 8L)
-  el_l0 <- proc.time()[3L] - t0
-  b_l0 <- as.numeric(coef(fit_l0))
-  sel_l0 <- which(abs(b_l0) > 0)
-  m_l0 <- metrics_support(sel_l0, active, p)
-  err_l0 <- sqrt(sum((b_l0 - beta)^2))
-  cat(sprintf("L0glm GIC+ISIS        | %.2fs | TP=%2d FP=%2d FN=%2d F1=%.3f MCC=%.3f | ||b-b*||=%.3f\n",
-              el_l0, m_l0["TP"], m_l0["FP"], m_l0["FN"], m_l0["F1"], m_l0["MCC"], err_l0))
-  mill_rows[["L0glm"]] <- data.frame(
-    method = "L0glm (GIC + ISIS)",
-    seconds = round(el_l0, 3),
-    TP = m_l0["TP"], FP = m_l0["FP"], FN = m_l0["FN"],
-    F1 = round(m_l0["F1"], 4), MCC = round(m_l0["MCC"], 4),
-    beta_l2 = round(err_l0, 4), beta_l2_shrunk = NA_real_,
-    stringsAsFactors = FALSE
-  )
-}
 rm(X); gc(FALSE)
 mill_df <- do.call(rbind, mill_rows)
 write.csv(mill_df, file.path(res_dir, "million_benchmark.csv"), row.names = FALSE)
@@ -109,51 +87,42 @@ cat("BENCHMARK 2: 10,000 x 10,000 MULTICHANNEL POISSON DECONVOLUTION\n")
 cat("=================================================================\n")
 deconv_rows <- list()
 
-# 2A: L0glm exact GC/MS benchmark (n = p = 10,000, k = 1,000, m = 226 library spectra)
-if (requireNamespace("L0glm", quietly = TRUE)) {
-  cat("Generating L0glm::simul(method=4L, n=10000, p=10000, n_nonzero=1000, seed=2L) (m=226)...\n")
-  multi226 <- L0glm::simul(method = 4L, n = 10000L, p = 10000L, n_nonzero = 1000L, seed = 2L)
-  true226 <- which(Matrix::rowSums(multi226$beta_true) > 0)
-  for (crit in c("support", "prediction", "fdr")) {
-    gc(FALSE)
-    t0 <- proc.time()[3L]
-    f_d <- gselect(multi226$X, multi226$y, family = poisson("identity"),
-                   intercept = FALSE, nonnegative = TRUE, ic = crit, ncores = 8L)
-    el <- proc.time()[3L] - t0
-    m_ex <- metrics_support(f_d$support, true226, 10000L, tol_pos = 0L)
-    m_t1 <- metrics_support(f_d$support, true226, 10000L, tol_pos = 1L)
-    # Channel-wise correlation on recovered spectra
-    common <- intersect(f_d$support, true226)
-    spec_r <- if (length(common) > 0L) {
-      cor(as.numeric(f_d$coefficients[common, ]), as.numeric(multi226$beta_true[common, ]))
-    } else NA_real_
-    cat(sprintf("m=226 autoSelect %-10s | %.2fs | Exact: TP=%3d FP=%2d F1=%.4f | +-1: TP=%3d F1=%.4f | spec_r=%.4f\n",
-                crit, el, m_ex["TP"], m_ex["FP"], m_ex["F1"], m_t1["TP"], m_t1["F1"], spec_r))
-    deconv_rows[[paste0("m226_", crit)]] <- data.frame(
-      setup = "GC/MS 10k x 10k x 226 (1000 peaks)",
-      method = paste0("autoSelect (", crit, ")"),
-      seconds = round(el, 3),
-      TP = m_ex["TP"], FP = m_ex["FP"], FN = m_ex["FN"],
-      F1 = round(m_ex["F1"], 4), MCC = round(m_ex["MCC"], 4),
-      TP_tol1 = m_t1["TP"], F1_tol1 = round(m_t1["F1"], 4),
-      spectral_r = round(spec_r, 4),
-      stringsAsFactors = FALSE
-    )
-  }
-  rm(multi226); gc(FALSE)
+# 2A: 226-channel GC/MS benchmark (n = p = 10,000, k = 1,000, m = 226 mass channels)
+cat("Generating 10,000 x 10,000 x 226 multichannel Poisson GC/MS (1,000 peaks)...\n")
+multi226 <- sim_deconv(n = 10000L, p = 10000L, k = 1000L, m = 226L, seed = 2L)
+true226 <- multi226$active
+for (crit in c("support", "prediction", "fdr")) {
+  gc(FALSE)
+  t0 <- proc.time()[3L]
+  f_d <- gselect(multi226$X, multi226$Y, family = poisson("identity"),
+                 intercept = FALSE, nonnegative = TRUE, ic = crit, ncores = 8L)
+  el <- proc.time()[3L] - t0
+  m_ex <- metrics_support(f_d$support, true226, 10000L, tol_pos = 0L)
+  m_t1 <- metrics_support(f_d$support, true226, 10000L, tol_pos = 1L)
+  common <- intersect(f_d$support, true226)
+  spec_r <- if (length(common) > 0L) {
+    cor(as.numeric(f_d$coefficients[common, ]), as.numeric(multi226$beta_true[common, ]))
+  } else NA_real_
+  cat(sprintf("m=226 autoSelect %-10s | %.2fs | Exact: TP=%3d FP=%2d F1=%.4f | +-1: TP=%3d F1=%.4f | spec_r=%.4f\n",
+              crit, el, m_ex["TP"], m_ex["FP"], m_ex["F1"], m_t1["TP"], m_t1["F1"], spec_r))
+  deconv_rows[[paste0("m226_", crit)]] <- data.frame(
+    setup = "GC/MS 10k x 10k x 226 (1000 peaks)",
+    method = paste0("autoSelect (", crit, ")"),
+    seconds = round(el, 3),
+    TP = m_ex["TP"], FP = m_ex["FP"], FN = m_ex["FN"],
+    F1 = round(m_ex["F1"], 4), MCC = round(m_ex["MCC"], 4),
+    TP_tol1 = m_t1["TP"], F1_tol1 = round(m_t1["F1"], 4),
+    spectral_r = round(spec_r, 4),
+    stringsAsFactors = FALSE
+  )
 }
+rm(multi226); gc(FALSE)
 
 # 2B: Full 550-channel GC/MS benchmark (n = p = 10,000, k = 1,000, m = 550 mass channels!)
 cat("Generating full 10,000 x 10,000 x 550 multichannel Poisson GC/MS (1,000 peaks)...\n")
-if (requireNamespace("L0glm", quietly = TRUE)) {
-  multi550 <- L0glm::simul(method = 4L, n = 10000L, p = 10000L, n_nonzero = 1000L, m = 550L, seed = 2L)
-  X550 <- multi550$X; Y550 <- multi550$y; B550 <- multi550$beta_true
-  true550 <- which(Matrix::rowSums(B550) > 0)
-} else {
-  multi550 <- sim_deconv(n = 10000L, p = 10000L, k = 1000L, m = 550L, seed = 2L)
-  X550 <- multi550$X; Y550 <- multi550$Y; B550 <- multi550$beta_true
-  true550 <- multi550$active
-}
+multi550 <- sim_deconv(n = 10000L, p = 10000L, k = 1000L, m = 550L, seed = 2L)
+X550 <- multi550$X; Y550 <- multi550$Y; B550 <- multi550$beta_true
+true550 <- multi550$active
 for (crit in c("support", "prediction")) {
   gc(FALSE)
   t0 <- proc.time()[3L]

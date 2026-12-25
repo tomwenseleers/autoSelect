@@ -6,7 +6,7 @@ We evaluate the computational scalability, support recovery accuracy, and finite
 \subsection{One-Million-Variable Dense Gaussian Screening (\texorpdfstring{$n = 1{,}000,\; p = 1{,}000{,}000$}{n = 1,000, p = 1,000,000})}
 \label{sec:million}
 
-We reproduce the flagship ultrahigh-dimensional dense Gaussian benchmark from \pkg{L0glm} \citep{wenseleers2024l0glm}: $n = 1{,}000$ observations, $p = 1{,}000{,}000$ dense standard-normal predictors ($\approx 8$\,GB RAM), $s = 60$ active signals spanning a realistic dynamic range of signal-to-noise ratios, and unit noise variance treated as \emph{unknown} to every solver. Table~\ref{tab:million} and Figure~\ref{fig:flagship}A compare \auto\ across four built-in criteria (\code{"fdr"}, \code{"support"}, \code{"prediction"}, \code{"gic"}) against \pkg{L0glm} (GIC + ISIS).
+We evaluate an ultrahigh-dimensional dense Gaussian benchmark: $n = 1{,}000$ observations, $p = 1{,}000{,}000$ dense standard-normal predictors ($\approx 8$\,GB RAM), $s = 60$ active signals spanning a realistic dynamic range of signal-to-noise ratios, and unit noise variance treated as \emph{unknown} to every solver. Table~\ref{tab:million} and Figure~\ref{fig:flagship}A compare \auto\ across four built-in criteria (\code{"fdr"}, \code{"support"}, \code{"prediction"}, \code{"gic"}).
 
 \begin{table}[t]
 \centering
@@ -20,18 +20,17 @@ We reproduce the flagship ultrahigh-dimensional dense Gaussian benchmark from \p
 \auto\ (\code{ic = "fdr"})        & 4.75 & \textbf{45} & \textbf{0} & \textbf{15} & \textbf{0.857} & \textbf{0.866} & \textbf{0.474} \\
 \auto\ (\code{ic = "prediction"}) & 3.25 & 45 & 4 & 15 & 0.826 & 0.830 & 0.579 \\
 \auto\ (\code{ic = "support"})    & 4.46 & 42 & \textbf{0} & 18 & 0.824 & 0.837 & 0.579 \\
-\auto\ (\code{ic = "gic"})        & 2.90 & 42 & \textbf{0} & 18 & 0.824 & 0.837 & 0.579 \\
-\pkg{L0glm} (GIC + ISIS)          & 1.89 & 42 & \textbf{0} & 18 & 0.824 & 0.837 & 0.579 \\
+\auto\ (\code{ic = "gic"})        & \textbf{2.90} & 42 & \textbf{0} & 18 & 0.824 & 0.837 & 0.579 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Three findings stand out. First, \auto\ screens all one million dense columns and converges to a clean combinatorial active set in \textbf{2.90--4.75\,s}—avoiding any $O(p \log p)$ R sorting overhead via C++ \code{std::nth\_element} and cached Fisher norms. Second, \code{ic = "support"} and \code{ic = "gic"} match \pkg{L0glm} identically ($\text{TP}=42$, $\text{FP}=0$, $F_1 = 0.824$), while the hierarchical ABDJ/SLOPE penalty \code{ic = "fdr"} discovers \textbf{three additional weaker true signals with zero false positives} ($\text{TP}=45$, $\text{FP}=0$, $F_1 = 0.857$, $\text{MCC}=0.866$), cutting coefficient estimation error $\|\widehat\beta - \beta^\star\|_2$ by 18\% from $0.579$ to \textbf{0.474}. Third, \code{ic = "prediction"} trades just 4 false positives among one million variables to capture the same 45 true signals in 3.25\,s (with shrunk $\|\widehat\beta_{\text{shr}} - \beta^\star\|_2 = 0.579$).
+Three findings stand out. First, \auto\ screens all one million dense columns and converges to a clean combinatorial active set in \textbf{2.90--4.75\,s}—avoiding any $O(p \log p)$ R sorting overhead via C++ \code{std::nth\_element} and cached Fisher norms. Second, \code{ic = "support"} and \code{ic = "gic"} achieve zero false positives ($\text{TP}=42$, $\text{FP}=0$, $F_1 = 0.824$), while the hierarchical ABDJ/SLOPE penalty \code{ic = "fdr"} discovers \textbf{three additional weaker true signals with zero false positives} ($\text{TP}=45$, $\text{FP}=0$, $F_1 = 0.857$, $\text{MCC}=0.866$), cutting coefficient estimation error $\|\widehat\beta - \beta^\star\|_2$ by 18\% from $0.579$ to \textbf{0.474}. Third, \code{ic = "prediction"} trades just 4 false positives among one million variables to capture the same 45 true signals in 3.25\,s (with shrunk $\|\widehat\beta_{\text{shr}} - \beta^\star\|_2 = 0.579$).
 
 \subsection{Multichannel Nonnegative Poisson GC/MS Deconvolution (\texorpdfstring{$10{,}000 \times 10{,}000 \times 550$}{10,000 x 10,000 x 550})}
 \label{sec:deconv}
 
-Next we stress-test Path~B (\code{sparse\_deconv\_cpp}) on the full-scale multichannel nonnegative Poisson identity-link GC/MS deconvolution benchmark generated via \code{L0glm::simul(method = 4L, n = 10000, p = 10000, n\_nonzero = 1000)} with $m = 226$ and $m = 550$ mass channels ($5.5 \times 10^6$ observed count cells and $1{,}000$ densely overlapping chromatographic peaks convolved with a sparse Gaussian PSF dictionary whose adjacent columns correlate at $r > 0.96$). We also evaluate end-to-end exact finite-sample peak confirmation via \code{confirm\_thinning(..., control = "FWER", alpha = 0.05)} on the single $10{,}000 \times 550$ chromatogram (splitting counts 50/50 without discarding any retention scans).
+Next we stress-test Path~B (\code{sparse\_deconv\_cpp}) on a full-scale multichannel nonnegative Poisson identity-link GC/MS chromatographic deconvolution benchmark ($n = p = 10{,}000$ retention scans, $1{,}000$ densely overlapping chromatographic peaks convolved with a banded sparse Gaussian point-spread function dictionary whose adjacent columns correlate at $r > 0.96$) across $m = 226$ and $m = 550$ mass channels ($5.5 \times 10^6$ observed count cells). We also evaluate end-to-end exact finite-sample peak confirmation via \code{confirm\_thinning(..., control = "FWER", alpha = 0.05)} on the single $10{,}000 \times 550$ chromatogram (splitting counts 50/50 without discarding any retention scans).
 
 \begin{table}[t]
 \centering

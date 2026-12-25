@@ -133,20 +133,20 @@ The crucial algorithmic insight in Algorithm~2 is Step~3 (\emph{neighbor-coupled
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
 \renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X ccccccc@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X cccccc@{}}
 \toprule
-\textbf{Capability} & \textbf{\auto} & \pkg{L0glm} & \pkg{abess} & \pkg{L0Learn} & \pkg{glmnet} & \pkg{grpreg} & \pkg{ncvreg} \\
+\textbf{Capability} & \textbf{\auto} & \pkg{abess} & \pkg{L0Learn} & \pkg{glmnet} & \pkg{grpreg} & \pkg{ncvreg} \\
 \midrule
-Exact $L_0$ / BSGS objective & $\checkmark$ & $\circ$ (IRLS) & $\checkmark$ & $\checkmark$ & -- ($L_1$) & -- (MCP) & -- (MCP) \\
-CV-free Pred.\ / FWER / FDR targets & $\checkmark$ & $\circ$ (GIC) & $\circ$ (EBIC) & -- (CV) & -- (CV) & -- (CV) & -- (CV) \\
-8 GLM fam.\ + NB2 + CLR + Cox & $\checkmark$ & $\circ$ (4) & $\circ$ (4) & $\circ$ (2) & $\circ$ (5) & $\circ$ (3) & $\circ$ (3) \\
-Multichannel grouped / ungrouped & $\checkmark$ & $\checkmark$ & $\circ$ & -- & $\circ$ & -- & -- \\
-Nonnegativity + $\bar\chi^2$ cone & $\checkmark$ & $\circ$ & -- & -- & $\circ$ & -- & -- \\
-GLS \& Phylo-GLS (REML $\lambda$) & $\checkmark$ & -- & -- & -- & -- & -- & -- \\
-Clustered \& Phylo-GEE + sandwich & $\checkmark$ & -- & -- & -- & -- & -- & -- \\
-Dense $p = 10^6$ OpenMP ISIS ($<5$\,s) & $\checkmark$ & $\checkmark$ & $\circ$ & -- & -- & -- & -- \\
-Sparse $10^4\!\times\!10^4\!\times\!550$ deconv. & $\checkmark$ & $\checkmark$ & -- & -- & -- & -- & -- \\
-Universal / selective / fission / thinning & $\checkmark$ & -- & -- & -- & -- & -- & -- \\
+Exact $L_0$ / BSGS objective & $\checkmark$ & $\checkmark$ & $\checkmark$ & -- ($L_1$) & -- (MCP) & -- (MCP) \\
+CV-free Pred.\ / FWER / FDR targets & $\checkmark$ & $\circ$ (EBIC) & -- (CV) & -- (CV) & -- (CV) & -- (CV) \\
+8 GLM fam.\ + NB2 + CLR + Cox & $\checkmark$ & $\circ$ (4) & $\circ$ (2) & $\circ$ (5) & $\circ$ (3) & $\circ$ (3) \\
+Multichannel grouped / ungrouped & $\checkmark$ & $\circ$ & -- & $\circ$ & -- & -- \\
+Nonnegativity + $\bar\chi^2$ cone & $\checkmark$ & -- & -- & $\circ$ & -- & -- \\
+GLS \& Phylo-GLS (REML $\lambda$) & $\checkmark$ & -- & -- & -- & -- & -- \\
+Clustered \& Phylo-GEE + sandwich & $\checkmark$ & -- & -- & -- & -- & -- \\
+Dense $p = 10^6$ OpenMP ISIS ($<5$\,s) & $\checkmark$ & $\circ$ & -- & -- & -- & -- \\
+Sparse $10^4\!\times\!10^4\!\times\!550$ deconv. & $\checkmark$ & -- & -- & -- & -- & -- \\
+Universal / selective / fission / thinning & $\checkmark$ & -- & -- & -- & -- & -- \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -51,8 +51,7 @@ dec <- read.csv(file.path(res_dir, "deconv_benchmark.csv"), stringsAsFactors = F
 omp <- read.csv(file.path(res_dir, "openmp_scaling.csv"), stringsAsFactors = FALSE)
 
 mil$label <- factor(mil$method, levels = rev(mil$method))
-mil$highlight <- ifelse(grepl("fdr", mil$method), "Best F1 (FDR)",
-                 ifelse(grepl("L0glm", mil$method), "L0glm Baseline", "autoSelect"))
+mil$highlight <- ifelse(grepl("fdr", mil$method), "Best F1 (FDR)", "autoSelect")
 mil$ann <- sprintf("F1=%.3f | %.2fs | FP=%d", mil$F1, mil$seconds, mil$FP)
 
 p1a <- ggplot(mil, aes(x = label, y = F1, fill = highlight)) +
@@ -60,7 +59,7 @@ p1a <- ggplot(mil, aes(x = label, y = F1, fill = highlight)) +
   geom_text(aes(label = ann), hjust = -0.04, size = 2.6, colour = col_ink, fontface = "bold") +
   scale_y_continuous(breaks = c(0, 0.5, 1.0)) +
   coord_flip(ylim = c(0, 1.42)) +
-  scale_fill_manual(values = c("Best F1 (FDR)" = col_green, "autoSelect" = col_teal, "L0glm Baseline" = col_slate)) +
+  scale_fill_manual(values = c("Best F1 (FDR)" = col_green, "autoSelect" = col_teal)) +
   labs(title = "A. 1,000,000-Variable Dense Gaussian",
        subtitle = "n = 1,000, p = 1,000,000, s = 60 (OpenMP ISIS)",
        x = NULL, y = "Support Recovery F1 Score") +
