@@ -1,0 +1,10 @@
+Package: autoSelect
+Version: 0.1.0
+Depends: R (>= 4.1.0)
+Imports: Rcpp, Matrix, stats, utils, methods, parallel, MASS
+LinkingTo: Rcpp
+Suggests: ape, survival, ggplot2, ggrepel, vegan, mixOmics, rhdf5,
+        testthat (>= 3.0.0), knitr, rmarkdown, pkgdown
+License: GPL (>= 2)
+Archs: x64
+MD5sum: 13e68b4a439ea8fc597ec5bb08c55df6
