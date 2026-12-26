@@ -1,7 +1,7 @@
 Package: autoSelect
 Type: Package
 Title: Unified Best Subset and Best Subset of Groups Selection for Generalised Linear, GLS, and GEE Models
-Version: 0.1.0
+Version: 0.1.1
 Date: 2026-12-25
 Authors@R: person("Tom", "Wenseleers", role = c("aut", "cre"),
                   email = "tom.wenseleers@kuleuven.be")

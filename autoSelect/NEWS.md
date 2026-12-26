@@ -1,3 +1,11 @@
+# autoSelect 0.1.1
+
+* Faster nonnegative Poisson deconvolution with an identity link. The
+  solver caches products for a single response and uses a lower bound
+  on the improvement over zero when only its sign is needed. It still
+  evaluates the full gain for model comparisons and near a tie.
+* Avoid launching a parallel region for small coefficient updates.
+
 # autoSelect 0.1.0
 
 * Initial release of **autoSelect**, a lean, OpenMP-parallelised R/C++17 framework unifying best subset selection (BSS) and best subset of groups selection (BSGS) across univariate and multichannel GLMs, GLS / Phylogenetic GLS, clustered & phylogenetic GEEs, and sparse nonnegative multichannel deconvolution.

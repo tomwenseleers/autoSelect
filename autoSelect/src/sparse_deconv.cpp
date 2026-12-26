@@ -4,6 +4,7 @@
 #include <cmath>
 #include <algorithm>
 #include <numeric>
+#include <limits>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -40,7 +41,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
   const double* xx = REAL(x_val);
   const double* yp = REAL(Y);
   const double* op = REAL(O);
-  const int wt_mode = (wt.size() == n * m) ? 2 : ((wt.size() == n) ? 1 : 0);
+  const int wt_mode = (m > 1 && wt.size() == n * m) ? 2 : ((wt.size() == n) ? 1 : 0);
   const double* wp = (wt_mode > 0) ? REAL(wt) : nullptr;
   auto get_w = [&](int r, int c) -> double {
     if (wt_mode == 0) return 1.0;
@@ -102,9 +103,28 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     th_vec[c] = std::max(1e-10, theta[c]);
   }
 
-  // Exact 1-D coordinate minimiser for channel c and column j, returning optimal b_new >= 0
-  // and exact scaled deviance change (old_dev - new_dev >= 0 when updating, or gain over 0).
-  auto opt_1d = [&](int j, int c, double b_cur, double& dev_gain_over_zero) -> double {
+  // The single-trace Poisson problem recurs in blind kernel estimation.
+  // Cache one product per design entry, never one per entry and channel.
+  std::vector<double> wuy, ytot;
+  const bool single = (fid == 1 && m == 1 && grouped);
+  if (single) {
+    wuy.resize(u.size());
+    ytot.resize(p, 0.0);
+    for (int j = 0; j < p; ++j) {
+      for (int k = pp[j]; k < pp[j + 1]; ++k) {
+        const int r = ii[k];
+        const double wk = get_w(r, 0);
+        if (yp[r] > 0) {
+          wuy[k] = wk * u[k] * yp[r];
+          ytot[j] += wk * yp[r];
+        }
+      }
+    }
+  }
+
+  // Nonnegative coordinate update. Birth and merge comparisons require the
+  // scaled deviance gain over zero. Refinements only use the coefficient.
+  auto opt_1d = [&](int j, int c, double b_cur, double& dev_gain_over_zero, bool need_gain = true) -> double {
     const int st = pp[j], en = pp[j + 1];
     const double* yc = yp + size_t(c) * n;
     const double* mc = mu.data() + size_t(c) * n;
@@ -126,28 +146,34 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
     }
 
     if (fid == 1) {
-      double g0 = 0.0, y_sum = 0.0;
+      double y_sum = 0.0;
       double c_wsum = (wt_mode == 2) ? 0.0 : col_wsum[j];
       double c_wsq  = (wt_mode == 2) ? 0.0 : col_wsq[j];
-      for (int k = st; k < en; ++k) {
-        int r = ii[k];
-        double wk = get_w(r, c);
-        if (wt_mode == 2) {
-          c_wsum += wk * u[k];
-          c_wsq  += wk * u[k] * u[k];
+      const bool defer_zero = single && b_cur > 0.0;
+      if (defer_zero) {
+        y_sum = ytot[j];
+      } else {
+        double g0 = 0.0;
+        for (int k = st; k < en; ++k) {
+          int r = ii[k];
+          double wk = get_w(r, c);
+          if (wt_mode == 2) {
+            c_wsum += wk * u[k];
+            c_wsq  += wk * u[k] * u[k];
+          }
+          double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
+          double yk = yc[r];
+          if (yk > 0.0) {
+            y_sum += wk * yk;
+            g0 += wk * u[k] * (yk / m0);
+          }
         }
-        double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
-        double yk = yc[r];
-        if (yk > 0.0) {
-          y_sum += wk * yk;
-          g0 += wk * u[k] * (yk / m0);
+        if (g0 - c_wsum <= 1e-12 || y_sum <= 0.0) {
+          dev_gain_over_zero = 0.0;
+          return 0.0;
         }
       }
-      g0 -= c_wsum;
-      if (g0 <= 1e-12 || y_sum <= 0.0) {
-        dev_gain_over_zero = 0.0;
-        return 0.0;
-      }
+      const double roundoff = 64.0 * std::numeric_limits<double>::epsilon() * (en - st + 1.0);
       double b = b_cur;
       if (b <= 0.0) {
         double num = 0.0;
@@ -160,20 +186,46 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         b = (num > 0.0 && c_wsq > 1e-18) ? (num / c_wsq) : (y_sum / std::max(1e-12, c_wsum));
       }
       if (b <= 0.0 || !std::isfinite(b)) b = 1e-3;
+      double at = 0.0, score = 0.0, curvature = 0.0;
       for (int it = 0; it < 6; ++it) {
         double g = -c_wsum, h = 0.0;
-        for (int k = st; k < en; ++k) {
-          int r = ii[k];
-          double yk = yc[r];
-          if (yk <= 0.0) continue;
-          double wk = get_w(r, c);
-          double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
-          double mb = m0 + u[k] * b;
-          double inv_mb = 1.0 / mb;
-          double t = wk * u[k] * yk * inv_mb;
-          g += t;
-          h += t * u[k] * inv_mb;
+        if (single) {
+          for (int k = st; k < en; ++k) {
+            const double m0 = std::max(1e-10, mc[ii[k]] - u[k] * b_cur);
+            const double inv_mb = 1.0 / (m0 + u[k] * b);
+            const double t = wuy[k] * inv_mb;
+            g += t;
+            h += t * u[k] * inv_mb;
+          }
+          // g is decreasing and convex and h = -g'. Its tangent at b
+          // certifies g(0) >= g(b) + b h(b). Recompute near the boundary.
+          if (it == 0 && defer_zero && !(g + b * h > 1e-12 + roundoff * c_wsum)) {
+            double at_zero = 0.;
+            for (int k = st; k < en; ++k) {
+              const int r = ii[k];
+              const double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
+              if (yc[r] > 0.) at_zero += get_w(r, c) * u[k] * (yc[r]/m0);
+            }
+            if (at_zero - c_wsum <= 1e-12) {
+              dev_gain_over_zero = 0.;
+              return 0.;
+            }
+          }
+        } else {
+          for (int k = st; k < en; ++k) {
+            int r = ii[k];
+            double yk = yc[r];
+            if (yk <= 0.0) continue;
+            double wk = get_w(r, c);
+            double m0 = std::max(1e-10, mc[r] - u[k] * b_cur);
+            double mb = m0 + u[k] * b;
+            double inv_mb = 1.0 / mb;
+            double t = wk * u[k] * yk * inv_mb;
+            g += t;
+            h += t * u[k] * inv_mb;
+          }
         }
+        at = b; score = g; curvature = h;
         if (std::abs(g) <= 1e-8 * (1.0 + c_wsum)) break;
         double step = (h > 1e-18) ? (g / h) : 0.0;
         double b_next = b + step;
@@ -182,6 +234,15 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         b = b_next;
       }
       if (b <= 1e-12) { dev_gain_over_zero = 0.0; return 0.0; }
+      // When only a coefficient is requested the sign of the improvement
+      // suffices. The identity-Poisson score g is convex. Integrating its
+      // tangent at "at" gives a lower bound for the gain over zero.
+      // Leave marginal cases to the original deviance calculation.
+      if (!need_gain) {
+        const double lower = b * (score + (at - 0.5 * b) * curvature);
+        const double slack = roundoff * (y_sum + b * c_wsum);
+        if (std::isfinite(lower) && lower > slack) return b;
+      }
       double gain = 0.0;
       for (int k = st; k < en; ++k) {
         int r = ii[k];
@@ -251,21 +312,25 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
   // Helper: apply coefficient vector b_new[0..m-1] for column j and update mu in parallel
   auto apply_col = [&](int j, const std::vector<double>& b_new) {
     const int st = pp[j], en = pp[j + 1];
-    const int work = m * (en - st);
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static) num_threads(nt) if(work >= 32768 && m >= 8)
-#endif
-    for (int c = 0; c < m; ++c) {
+    auto apply_channel = [&](int c) {
       double b_old = B[size_t(c) * p + j];
       double bn = b_new[c];
       double diff = bn - b_old;
-      if (diff == 0.0) continue;
+      if (diff == 0.0) return;
       B[size_t(c) * p + j] = bn;
       double* mc = mu.data() + size_t(c) * n;
       for (int k = st; k < en; ++k) {
         mc[ii[k]] = std::max(1e-10, mc[ii[k]] + u[k] * diff);
       }
+    };
+#ifdef _OPENMP
+    if (nt > 1 && m >= 8 && m * (en - st) >= 32768) {
+#pragma omp parallel for schedule(static) num_threads(nt)
+      for (int c = 0; c < m; ++c) apply_channel(c);
+      return;
     }
+#endif
+    for (int c = 0; c < m; ++c) apply_channel(c);
   };
 
   // Refine all currently active columns in parallel over channels (100% lock-free!)
@@ -286,7 +351,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
         for (int j : act_cols) {
           double b_old = bc[j];
           double dummy = 0.0;
-          double b_new = opt_1d(j, c, b_old, dummy);
+          double b_new = opt_1d(j, c, b_old, dummy, false);
           double diff = b_new - b_old;
           if (std::abs(diff) > 1e-12) {
             bc[j] = b_new;
@@ -566,7 +631,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
               for (int col : loc_set) {
                 double bo = bc[col];
                 double dm = 0.0;
-                double bn = opt_1d(col, c, bo, dm);
+                double bn = opt_1d(col, c, bo, dm, false);
                 double df = bn - bo;
                 if (std::abs(df) > 1e-12) {
                   bc[col] = bn;
@@ -810,7 +875,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           for (int pass = 0; pass < 18; ++pass) {
             for (int col : loc3) {
               double bo = bc[col], dm = 0.0;
-              double bn = opt_1d(col, c, bo, dm);
+              double bn = opt_1d(col, c, bo, dm, false);
               double df = bn - bo;
               if (std::abs(df) > 1e-12) {
                 bc[col] = bn;
@@ -907,7 +972,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
             for (int pass = 0; pass < 16; ++pass) {
               for (int col : loc2) {
                 double bo = bc[col], dm = 0.0;
-                double bn = opt_1d(col, c, bo, dm);
+                double bn = opt_1d(col, c, bo, dm, false);
                 double df = bn - bo;
                 if (std::abs(df) > 1e-12) {
                   bc[col] = bn;
@@ -1055,7 +1120,7 @@ List sparse_deconv_cpp(const IntegerVector& p_ptr,
           for (int pass = 0; pass < 10; ++pass) {
             for (int j : act_peaks) {
               double bo = bc[j], dm = 0.0;
-              double bn = opt_1d(j, c, bo, dm);
+              double bn = opt_1d(j, c, bo, dm, false);
               double df = bn - bo;
               if (std::abs(df) > 1e-12) {
                 bc[j] = bn;
